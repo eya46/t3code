@@ -1,4 +1,5 @@
-import { EnvironmentId, type IssueDetail } from "@t3tools/contracts";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { EnvironmentId, ThreadId, type IssueDetail } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -101,6 +102,20 @@ vi.mock(import("~/state/issues"), async (original) => {
       url: "https://example.atlassian.net/browse/SUP-13",
     }),
   );
+  const planeAtom = Atom.make(
+    AsyncResult.success({
+      ...detail,
+      tracker: "plane",
+      host: "plane.example.com",
+      scope: "aaaaaaaa-0000-0000-0000-000000000001",
+      key: "bbbbbbbb-0000-0000-0000-000000000001",
+      displayKey: "RPT-12",
+      url: "https://plane.example.com/team/projects/aaaaaaaa-0000-0000-0000-000000000001/issues/bbbbbbbb-0000-0000-0000-000000000001",
+      title: "Export reports",
+      body: "Add XLSX support.",
+      capabilities: { ...detail.capabilities, edit: false, labels: false, assignees: false },
+    }),
+  );
   const candidatesAtom = Atom.make(
     AsyncResult.success({
       labels: [
@@ -124,13 +139,16 @@ vi.mock(import("~/state/issues"), async (original) => {
           ? serviceDeskAtom
           : input.key === "SUP-13"
             ? otherIssueAtom
-            : detailAtom) as never,
+            : input.key === "bbbbbbbb-0000-0000-0000-000000000001"
+              ? planeAtom
+              : detailAtom) as never,
       candidates: (() => candidatesAtom) as never,
       comment: { ...actual.issueEnvironment.comment, permissionAtom: () => allowed },
     },
   };
 });
 
+import { clearComposerDraftsEnvironment, useComposerDraftStore } from "~/composerDraftStore";
 import { RightPanelSheet } from "../RightPanelSheet";
 import { IssueDetailPanel } from "./IssueDetailPanel";
 
@@ -147,6 +165,29 @@ function setComments(comments: IssueDetail["comments"]) {
 }
 
 describe("IssueDetailPanel", () => {
+  it("adds a Plane issue to the current thread's draft without replacing existing text", async () => {
+    const environmentId = EnvironmentId.make("env-plane-draft");
+    const threadRef = scopeThreadRef(environmentId, ThreadId.make("plane-thread"));
+    using _cleanup = { [Symbol.dispose]: () => clearComposerDraftsEnvironment(environmentId) };
+    useComposerDraftStore.getState().setPrompt(threadRef, "Retain my unsent text.");
+    await using screen = await render(
+      <IssueDetailPanel
+        environmentId={environmentId}
+        reference={{
+          ...reference,
+          tracker: "plane" as never,
+          scope: "aaaaaaaa-0000-0000-0000-000000000001",
+          key: "bbbbbbbb-0000-0000-0000-000000000001",
+        }}
+        threadRef={threadRef}
+      />,
+    );
+    await screen.getByRole("button", { name: "Add to chat draft" }).click();
+    expect(useComposerDraftStore.getState().getComposerDraft(threadRef)?.prompt).toMatch(
+      /^Retain my unsent text\.[\s\S]*RPT-12 Export reports[\s\S]*Add XLSX support\./u,
+    );
+  });
+
   it("opens the issue number through the link-target setting, not a popup", async () => {
     setComments([]);
     const threadRef = { environmentId: "env-1", threadId: "thread-1" } as never;

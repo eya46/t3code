@@ -120,6 +120,7 @@ export const IssueSummary = Schema.Struct({
   displayKey: TrimmedNonEmptyString,
   title: TrimmedNonEmptyString,
   url: TrimmedNonEmptyString,
+  priority: Schema.optionalKey(Schema.Literals(["urgent", "high", "medium", "low", "none"])),
   author: Schema.NullOr(IssueActor),
   state: IssueState,
   createdAt: IsoDateTime,

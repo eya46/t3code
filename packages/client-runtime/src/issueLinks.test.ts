@@ -160,6 +160,41 @@ describe("resolveIssueLinkTarget", () => {
     ]).toEqual(["p2", "p1"]);
   });
 
+  it("resolves a Plane issue only through the connected origin and workspace", () => {
+    const plane = IssueTrackerKind.make("plane");
+    const scope = "aaaaaaaa-0000-0000-0000-000000000001";
+    const key = "bbbbbbbb-0000-0000-0000-000000000001";
+    const host = "plane.example.com";
+    const trackers = {
+      trackers: [
+        {
+          tracker: plane,
+          displayName: "Plane",
+          host,
+          scopeNoun: "project",
+          credential: { label: "API key", helpUrl: null },
+          connected: true,
+          account: "viewer",
+          detail: null,
+          workspace: "team",
+          scopes: [{ key: scope, name: "Reports" }],
+        },
+      ],
+      bindings: { [ProjectId.make("p2")]: { tracker: plane, scope } },
+    };
+    const path = `/projects/${scope}/issues/${key}`;
+    const resolve = (url: string) => resolveIssueLinkTarget({ url, projects, trackers });
+    expect(resolve(`https://${host}/team${path}`)?.ref).toEqual({
+      projectId: "p2",
+      tracker: plane,
+      host,
+      scope,
+      key,
+    });
+    expect(resolve(`https://${host}.elsewhere.test/team${path}`)).toBeNull();
+    expect(resolve(`https://${host}/other${path}`)).toBeNull();
+  });
+
   it.each([
     "https://github.com.evil.example/acme/web/issues/7",
     "https://github.com/acme/web/pull/7",

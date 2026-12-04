@@ -22281,5 +22281,13 @@
   "08ec49219b8af68b": "Para listar esta imagen de disco se necesitan más de 128 MB de datos.",
   "4759a926847895e6": "Esta imagen de disco contiene más de 100.000 entradas.",
   "329513aa4f6f5551": "Esta imagen de disco usa un formato de compresión que no se puede previsualizar. Se admiten imágenes zlib y ADC.",
-  "9f09c8b236bb151d": "Este archivo está almacenado comprimido y no se puede previsualizar."
+  "9f09c8b236bb151d": "Este archivo está almacenado comprimido y no se puede previsualizar.",
+  "d8a7a3b66c14ffe6": "Incidencia añadida al borrador del chat",
+  "a815ff0579fdb988": "Añadir al borrador del chat",
+  "07b973db11ef42f6": "Elige un hilo para el borrador de la incidencia",
+  "9eccae11c9ff1fc9": "Urgente",
+  "b8a476b047eed214": "Alta",
+  "1385dbf1d12edecf": "Media",
+  "864a3c4e018e6a72": "Baja",
+  "50c8d16fe223e3a2": "Sin prioridad"
 }

@@ -22390,5 +22390,13 @@
   "08ec49219b8af68b": "Lister cette image disque nécessite plus de 128 Mo de données.",
   "4759a926847895e6": "Cette image disque contient plus de 100 000 entrées.",
   "329513aa4f6f5551": "Cette image disque utilise un format de compression impossible à prévisualiser. Les images zlib et ADC sont prises en charge.",
-  "9f09c8b236bb151d": "Ce fichier est stocké compressé et ne peut pas être prévisualisé."
+  "9f09c8b236bb151d": "Ce fichier est stocké compressé et ne peut pas être prévisualisé.",
+  "d8a7a3b66c14ffe6": "Ticket ajouté au brouillon de discussion",
+  "a815ff0579fdb988": "Ajouter au brouillon de discussion",
+  "07b973db11ef42f6": "Choisir un fil pour le brouillon du ticket",
+  "9eccae11c9ff1fc9": "Urgente",
+  "b8a476b047eed214": "Élevée",
+  "1385dbf1d12edecf": "Moyenne",
+  "864a3c4e018e6a72": "Faible",
+  "50c8d16fe223e3a2": "Sans priorité"
 }

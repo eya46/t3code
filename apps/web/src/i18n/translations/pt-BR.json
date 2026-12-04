@@ -22295,5 +22295,13 @@
   "08ec49219b8af68b": "Listar esta imagem de disco exige mais de 128 MB de dados.",
   "4759a926847895e6": "Esta imagem de disco contém mais de 100.000 itens.",
   "329513aa4f6f5551": "Esta imagem de disco usa um formato de compressão que não pode ser pré-visualizado. Imagens zlib e ADC são compatíveis.",
-  "9f09c8b236bb151d": "Este arquivo está armazenado compactado e não pode ser pré-visualizado."
+  "9f09c8b236bb151d": "Este arquivo está armazenado compactado e não pode ser pré-visualizado.",
+  "d8a7a3b66c14ffe6": "Issue adicionada ao rascunho do chat",
+  "a815ff0579fdb988": "Adicionar ao rascunho do chat",
+  "07b973db11ef42f6": "Escolha uma conversa para o rascunho da issue",
+  "9eccae11c9ff1fc9": "Urgente",
+  "b8a476b047eed214": "Alta",
+  "1385dbf1d12edecf": "Média",
+  "864a3c4e018e6a72": "Baixa",
+  "50c8d16fe223e3a2": "Sem prioridade"
 }

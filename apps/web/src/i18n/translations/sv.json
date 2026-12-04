@@ -22145,5 +22145,13 @@
   "08ec49219b8af68b": "Att lista den här skivavbilden kräver mer än 128 MB data.",
   "4759a926847895e6": "Den här skivavbilden innehåller fler än 100 000 poster.",
   "329513aa4f6f5551": "Den här skivavbilden använder ett komprimeringsformat som inte kan förhandsvisas. Zlib- och ADC-avbilder stöds.",
-  "9f09c8b236bb151d": "Den här filen är lagrad komprimerad och kan inte förhandsvisas."
+  "9f09c8b236bb151d": "Den här filen är lagrad komprimerad och kan inte förhandsvisas.",
+  "d8a7a3b66c14ffe6": "Ärendet lades till i chattutkastet",
+  "a815ff0579fdb988": "Lägg till i chattutkast",
+  "07b973db11ef42f6": "Välj en tråd för ärendeutkastet",
+  "9eccae11c9ff1fc9": "Brådskande",
+  "b8a476b047eed214": "Hög",
+  "1385dbf1d12edecf": "Medel",
+  "864a3c4e018e6a72": "Låg",
+  "50c8d16fe223e3a2": "Ingen prioritet"
 }

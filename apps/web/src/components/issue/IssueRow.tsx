@@ -1,4 +1,5 @@
 import type { EnvironmentIssueEntry } from "@t3tools/client-runtime/issue-list";
+import { msg, useMessages } from "gt-react";
 import { MessageSquareIcon } from "lucide-react";
 import { memo } from "react";
 
@@ -16,6 +17,14 @@ import {
   PullRequestActorAvatar,
 } from "../pullRequest/pullRequestPresentation";
 import { IssueStateGlyph, issueTrackerPresentation } from "./issuePresentation";
+
+const priorityLabel = {
+  urgent: msg`Urgent`,
+  high: msg`High`,
+  medium: msg`Medium`,
+  low: msg`Low`,
+  none: msg`No priority`,
+};
 
 export type IssueRowTarget = Pick<
   EnvironmentIssueEntry,
@@ -44,6 +53,7 @@ function IssueRowImpl({
   onIntent?: (entry: IssueRowTarget | null) => void;
 }) {
   const tracker = issueTrackerPresentation(entry.tracker);
+  const m = useMessages();
   return (
     <div
       className={cn(
@@ -77,6 +87,11 @@ function IssueRowImpl({
           title={entry.title}
           status={
             <>
+              {entry.priority !== undefined ? (
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {m(priorityLabel[entry.priority])}
+                </span>
+              ) : null}
               {entry.assignees.length > 0 ? (
                 <span className="flex items-center -space-x-1">
                   {entry.assignees.slice(0, 3).map((assignee) => (
@@ -105,7 +120,12 @@ function IssueRowImpl({
                   <span className="sr-only">{tracker.providerName}</span>
                 </span>
               ) : null}
-              {showScope ? <span className="truncate">{entry.scope}</span> : null}
+              {entry.tracker === "plane" ? (
+                <span className="truncate">{entry.state.name}</span>
+              ) : null}
+              {showScope && entry.tracker !== "plane" ? (
+                <span className="truncate">{entry.scope}</span>
+              ) : null}
               {environmentLabel ? <span className="truncate">{environmentLabel}</span> : null}
               {entry.labels.length > 0 ? (
                 <span className="hidden min-w-0 items-center gap-1 @xl/issue-row-meta:flex">
