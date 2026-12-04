@@ -23910,5 +23910,13 @@
   "c92bbabf1eecd3d7": "Solicitudes de acceso a T3 Connect",
   "af82430ae1f4707a": "Recibe una notificación cuando una máquina solicite unirse. Si descartas la notificación o rechazas la solicitud, se silenciarán las notificaciones durante 24 horas.",
   "01a419e11bbdf6df": "Añadir máquina",
-  "db97f5806fa2df30": "Nombre declarado"
+  "db97f5806fa2df30": "Nombre declarado",
+  "d8a7a3b66c14ffe6": "Incidencia añadida al borrador del chat",
+  "a815ff0579fdb988": "Añadir al borrador del chat",
+  "07b973db11ef42f6": "Elige un hilo para el borrador de la incidencia",
+  "9eccae11c9ff1fc9": "Urgente",
+  "b8a476b047eed214": "Alta",
+  "1385dbf1d12edecf": "Media",
+  "864a3c4e018e6a72": "Baja",
+  "50c8d16fe223e3a2": "Sin prioridad"
 }
