@@ -405,7 +405,7 @@ function ProjectBindings({
                     >
                       <span className="flex items-center gap-2">
                         <CheckboxMark checked={value.includes(scope.key)} />
-                        {scope.name} ({scope.key})
+                        {tracker.tracker === "plane" ? scope.name : `${scope.name} (${scope.key})`}
                       </span>
                     </SelectItem>
                   ))}

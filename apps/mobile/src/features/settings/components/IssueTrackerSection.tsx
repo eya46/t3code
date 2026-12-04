@@ -325,7 +325,7 @@ export function IssueTrackerProjectRows(props: {
           },
           ...options.map((scope) => ({
             id: scope.key,
-            title: `${scope.name} (${scope.key})`,
+            title: tracker.tracker === "plane" ? scope.name : `${scope.name} (${scope.key})`,
             state: value.includes(scope.key) ? ("on" as const) : ("off" as const),
             attributes: { disabled: locked || !scope.addable },
           })),

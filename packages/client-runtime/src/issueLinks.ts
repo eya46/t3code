@@ -10,6 +10,7 @@ import {
   LINEAR_KIND,
   parseLinearIssueUrl,
 } from "@t3tools/issue-tracker-linear/shared/issueUrl";
+import { PLANE_KIND, parsePlaneIssueUrl } from "@t3tools/issue-tracker-plane/shared/issueUrl";
 
 import { sourceControlClients } from "./sourceControlClients.ts";
 import type { EnvironmentProject } from "./state/shell.ts";
@@ -63,8 +64,12 @@ function parseIssueLink(
 
 function parseStandaloneIssueLink(url: string) {
   try {
-    const link = parseLinearIssueUrl(new URL(url));
-    return link === null ? null : { tracker: LINEAR_KIND, link };
+    const parsed = new URL(url);
+    const linear = parseLinearIssueUrl(parsed);
+    if (linear !== null) return { tracker: LINEAR_KIND, link: linear };
+    // Only a connected account on this exact origin can turn the shape into a tracker link.
+    const plane = parsed.protocol === "https:" ? parsePlaneIssueUrl(parsed, parsed.origin) : null;
+    return plane === null ? null : { tracker: PLANE_KIND, link: plane };
   } catch {
     return null;
   }
@@ -82,7 +87,10 @@ const LINEAR_LINK_HINT_PATTERN = new RegExp(
 
 /** A cheap pre-check, so text without such a link never asks for the bindings. */
 export function mayContainStandaloneIssueLink(text: string): boolean {
-  return LINEAR_LINK_HINT_PATTERN.test(text);
+  return (
+    LINEAR_LINK_HINT_PATTERN.test(text) ||
+    /\/projects\/[\da-f-]{36}\/issues\/[\da-f-]{36}/iu.test(text)
+  );
 }
 
 /**
@@ -105,7 +113,9 @@ function resolveStandaloneIssueLink<Project extends LinkProject>(
         (connection) =>
           connection.tracker === tracker &&
           connection.account !== null &&
-          connection.workspace?.toLowerCase() === link.workspace.toLowerCase(),
+          (tracker === PLANE_KIND
+            ? connection.host === link.host && connection.workspace === link.workspace
+            : connection.workspace?.toLowerCase() === link.workspace.toLowerCase()),
       )
       .map((connection) => connection.accountId ?? null),
   );
