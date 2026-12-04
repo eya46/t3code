@@ -23616,5 +23616,13 @@
   "c92bbabf1eecd3d7": "T3 Connect join requests",
   "af82430ae1f4707a": "Show a notification when a machine asks to join. Dismissing or rejecting a request silences new notifications for 24 hours.",
   "01a419e11bbdf6df": "Add machine",
-  "db97f5806fa2df30": "Reported name"
+  "db97f5806fa2df30": "Reported name",
+  "d8a7a3b66c14ffe6": "Issue added to chat draft",
+  "a815ff0579fdb988": "Add to chat draft",
+  "07b973db11ef42f6": "Choose a thread for the issue draft",
+  "9eccae11c9ff1fc9": "Urgent",
+  "b8a476b047eed214": "High",
+  "1385dbf1d12edecf": "Medium",
+  "864a3c4e018e6a72": "Low",
+  "50c8d16fe223e3a2": "No priority"
 }

@@ -86,6 +86,7 @@ import {
 } from "../pullRequest/pullRequestPresentation";
 import { IssueCommentComposer } from "./IssueCommentComposer";
 import { IssueDetailGhost } from "./IssueDetailGhost";
+import { IssueDraftButton } from "./IssueDraftButton";
 import { IssueThreadLinks } from "./IssueThreadLinks";
 import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
 import { ReactionBar } from "../pullRequest/PullRequestReactions";
@@ -729,7 +730,7 @@ export function IssueDetailPanel({
         <div className="px-4 pb-1">
           <PullRequestDetailTitleRow className="h-7 gap-1 text-sm sm:text-xs">
             <span className="min-w-0 truncate font-medium text-muted-foreground">
-              {detail.scope}
+              {detail.tracker === "plane" ? detail.displayKey.replace(/-\d+$/u, "") : detail.scope}
             </span>
             <InlineButton
               className={cn("shrink-0 font-medium", currentState.toneClassName)}
@@ -770,6 +771,18 @@ export function IssueDetailPanel({
               <RefreshIcon size="sm" refreshing={detailQuery.isPending} />
             </Button>
           </PullRequestDetailTitleRow>
+
+          {detail.tracker === "plane" ? (
+            <div className="my-2 flex items-center gap-2">
+              <IssueDraftButton
+                detail={detail}
+                comments={comments}
+                hasOlderComments={nextCursor !== null}
+                environmentId={environmentId}
+                threadRef={threadRef}
+              />
+            </div>
+          ) : null}
 
           {detailQuery.error !== null && !detailQuery.isPending ? (
             <div className="mt-2">
