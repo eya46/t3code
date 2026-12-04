@@ -753,6 +753,7 @@ const WindowsPackagedPayloadValidationReason = Schema.Literals([
   "wsl-runtime-missing",
   "wsl-runtime-invalid",
   "file-limit-exceeded",
+  "compile-cache-limit-exceeded",
 ]);
 
 export class WindowsPackagedPayloadValidationError extends Schema.TaggedError<WindowsPackagedPayloadValidationError>()(
@@ -768,7 +769,10 @@ export class WindowsPackagedPayloadValidationError extends Schema.TaggedError<Wi
 ) {
   override get message(): string {
     if (this.reason === "file-limit-exceeded") {
-      return `Windows packaged payload contains ${String(this.fileCount)} files; expected at most ${String(this.fileLimit)}.`;
+      return `Windows packaged payload contains ${String(this.fileCount)} non-cache files; expected at most ${String(this.fileLimit)}.`;
+    }
+    if (this.reason === "compile-cache-limit-exceeded") {
+      return `Windows prepared server compile cache contains ${String(this.fileCount)} files; expected at most ${String(this.fileLimit)}.`;
     }
     if (this.reason === "unpacked-native-missing") {
       return `Windows server sidecar is missing ${String(this.missingFiles?.length ?? 0)} unpacked native files.`;
@@ -1065,6 +1069,7 @@ export function resolveWindowsServerAsarIgnoreGlobs(arch: typeof BuildArch.Type)
 }
 
 export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 80;
+const WINDOWS_COMPILE_CACHE_FILE_LIMIT = 64;
 export const WINDOWS_SERVER_RESOURCE_SOURCE_DIR = "apps/desktop/prod-resources/windows-server";
 export const WINDOWS_SERVER_EXTRA_RESOURCES = [
   {
@@ -3251,7 +3256,10 @@ function collectUnpackedAsarFiles(
   return output;
 }
 
-const countPayloadFiles = Effect.fn("desktopArtifact.countPayloadFiles")(function* (root: string) {
+const countPayloadFiles = Effect.fn("desktopArtifact.countPayloadFiles")(function* (
+  root: string,
+  ignoredDirectory?: string,
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const pendingDirectories = [root];
@@ -3265,7 +3273,7 @@ const countPayloadFiles = Effect.fn("desktopArtifact.countPayloadFiles")(functio
       const entryPath = path.join(directory, entry);
       const stat = yield* fs.stat(entryPath);
       if (stat.type === "Directory") {
-        pendingDirectories.push(entryPath);
+        if (entryPath !== ignoredDirectory) pendingDirectories.push(entryPath);
       } else if (stat.type === "File") {
         count += 1;
       }
@@ -3582,7 +3590,21 @@ export const validateWindowsPackagedPayload = Effect.fn(
     }
   }
 
-  const fileCount = yield* countPayloadFiles(packagedAppDir);
+  // Same-architecture builds seed bytecode before packaging; cross-builds do not.
+  // Give the generated cache its own budget without allowing more unpacked runtime files.
+  const compileCacheDir = path.join(resourcesDir, "server-compile-cache");
+  const compileCacheStat = yield* fs.stat(compileCacheDir).pipe(Effect.orElseSucceed(() => null));
+  const compileCacheFileCount =
+    compileCacheStat?.type === "Directory" ? yield* countPayloadFiles(compileCacheDir) : 0;
+  if (compileCacheFileCount > WINDOWS_COMPILE_CACHE_FILE_LIMIT) {
+    return yield* new WindowsPackagedPayloadValidationError({
+      reason: "compile-cache-limit-exceeded",
+      packagedAppDir,
+      fileCount: compileCacheFileCount,
+      fileLimit: WINDOWS_COMPILE_CACHE_FILE_LIMIT,
+    });
+  }
+  const fileCount = yield* countPayloadFiles(packagedAppDir, compileCacheDir);
   if (fileCount > fileLimit) {
     return yield* new WindowsPackagedPayloadValidationError({
       reason: "file-limit-exceeded",
@@ -3600,7 +3622,7 @@ export const validateWindowsPackagedPayload = Effect.fn(
   });
 
   yield* Effect.log(
-    `[desktop-artifact] Validated Windows payload (${String(fileCount)} files, ${String(unpackedFiles.length)} sidecar natives).`,
+    `[desktop-artifact] Validated Windows payload (${String(fileCount)} non-cache files, ${String(compileCacheFileCount)} compile cache files, ${String(unpackedFiles.length)} sidecar natives).`,
   );
   return { packagedAppDir, fileCount, unpackedFiles } as const;
 });
