@@ -23,6 +23,7 @@ vi.mock("../../state/threads", async () => {
 vi.mock("../../state/queries", () => ({
   useComposerPathSearch: () => ({ entries: [], isPending: false }),
   useComposerPullRequestSearch: () => ({ entries: [], isPending: false, error: null }),
+  useDebouncedValue: (value: string) => value,
   useThreadSearch: () => undefined,
 }));
 vi.mock("../../state/use-composer-drafts", async () => {
@@ -35,6 +36,12 @@ vi.mock("../../state/use-composer-drafts", async () => {
     useComposerDraftSelection: () => null,
   };
 });
+vi.mock("../../state/issues", () => ({ issueEnvironment: { readDetail: Symbol("readDetail") } }));
+vi.mock("../../state/issueTrackers", () => ({ issueTrackerEnvironment: {} }));
+vi.mock("../../state/query", () => ({
+  useEnvironmentQuery: () => ({ data: null, error: null, isPending: false }),
+}));
+vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
 vi.mock("../../lib/uuid", () => ({ uuidv4: () => "context-id" }));
 vi.mock("../../state/projects", () => ({ projectEnvironment: { readFile: vi.fn() } }));
 vi.mock("../../state/server", async () => {

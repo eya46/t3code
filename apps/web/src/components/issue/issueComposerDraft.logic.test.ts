@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
-import { appendIssueComposerDraft } from "./issueComposerDraft";
+import { planeIssueContextRecord } from "@t3tools/client-runtime/issue-composer";
+import { ReviewCommentContextRecord } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+
+const isReviewCommentRecord = Schema.is(ReviewCommentContextRecord);
 
 const issue = {
   displayKey: "RPT-12",
@@ -11,9 +15,8 @@ const issue = {
 } as const;
 
 describe("issue draft", () => {
-  it("keeps existing input and appends the issue and only the comments already loaded", () => {
-    const draft = appendIssueComposerDraft(
-      "My existing prompt  ",
+  it("keeps a short label and sends issue details and only the comments already loaded", () => {
+    const record = planeIssueContextRecord(
       issue,
       [
         {
@@ -26,7 +29,9 @@ describe("issue draft", () => {
       ],
       true,
     );
-    expect(draft).toMatch(/^My existing prompt {2}\n\n/u);
+    expect(record.label).toBe("?RPT-12");
+    expect(isReviewCommentRecord(record)).toBe(true);
+    const draft = record.text;
     expect(draft).toContain("RPT-12 Support \\[Excel\\]");
     expect(draft).toContain("Status: In review · Priority: high");
     expect(draft).toContain("- Export workbook");

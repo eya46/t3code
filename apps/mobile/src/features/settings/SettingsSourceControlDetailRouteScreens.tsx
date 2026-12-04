@@ -207,7 +207,9 @@ export function SettingsIssueTrackerRouteScreen({
               disabled={disabled}
             />
           </SettingsSection>
-          {usable && hasIssueTrackerTeams(tracker, issueTrackerBindings(query.data)) ? (
+          {usable &&
+          tracker.tracker !== "plane" &&
+          hasIssueTrackerTeams(tracker, issueTrackerBindings(query.data)) ? (
             <SettingsSection
               title={gt`Projects`}
               footer={gt`Pick one or more ${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }}s for each project. Their issues list beside the repository's own, and agents file new issues in the first one unless asked for another.`}
