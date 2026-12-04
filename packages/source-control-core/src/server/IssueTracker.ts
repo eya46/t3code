@@ -24,6 +24,7 @@ import type {
   IssueTrackerKind,
   IssueTrackerScope,
   IssueViewerPermissions,
+  IssueWorkflowState,
   StandaloneIssueTrackerDescriptor,
 } from "@t3tools/contracts";
 import { IssueTrackerKind as IssueTrackerKindSchema } from "@t3tools/contracts";
@@ -80,6 +81,7 @@ export interface TrackerIssuePage {
   readonly items: ReadonlyArray<TrackerIssueSummary>;
   /** Where the next slice starts, or null once the tracker has nothing more. Opaque. */
   readonly nextCursor: string | null;
+  readonly workflowStates?: ReadonlyArray<IssueWorkflowState>;
 }
 
 export interface TrackerIssueDetail extends TrackerIssueSummary {
@@ -121,6 +123,7 @@ export interface IssueTrackerApi {
     input: IssueScopeTarget &
       IssueInvolvementFilter & {
         readonly state: IssueListState;
+        readonly workflowStateId?: string | undefined;
         readonly limit: number;
         /** Free text as the tracker understands it; ignored by a tracker without `search`. */
         readonly query?: string | undefined;

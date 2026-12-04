@@ -71,6 +71,8 @@ import {
   UnresolvedChip,
 } from "./contextChipParts";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { Button } from "./ui/button";
+import { PlaneIcon } from "./issue/PlaneIcon";
 
 export interface ComposerImageContextAttachment extends Omit<ComposerImageAttachment, "file"> {
   readonly file: File | null;
@@ -379,6 +381,18 @@ function ReviewCommentContextChip(props: {
 }) {
   const messages = useMessages();
   const isFileQuote = !props.isPullRequest && isFileQuoteReviewComment(props.record);
+  if (props.record.workItem !== undefined) {
+    return (
+      <ContextChip
+        icon={<PlaneIcon className="size-4" />}
+        label={reviewCommentContextLabel(props.record, messages)}
+        kindLabel={msg("Plane work item")}
+        details={<PlaneWorkItemDetails record={props.record} />}
+        detailsMode={props.detailsMode}
+        kind="review-comment"
+      />
+    );
+  }
   return (
     <ContextChip
       icon={
@@ -470,6 +484,26 @@ function previewAnnotationTooltip(
 }
 
 const USER_MESSAGE_MARKDOWN: MarkdownExtensions = { userMessage: true, leadingWhitespace: true };
+
+function PlaneWorkItemDetails({ record }: { record: ReviewCommentContext }) {
+  const actions = use(ComposerContextActionsContext);
+  return (
+    <div className="space-y-2">
+      {actions.expandWorkItem ? (
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() => actions.expandWorkItem?.(reviewCommentContextId(record.id), record.text)}
+        >
+          <T>Expand into draft</T>
+        </Button>
+      ) : null}
+      <div className="max-h-80 overflow-auto">
+        <ChatMarkdown text={record.text} cwd={undefined} />
+      </div>
+    </div>
+  );
+}
 
 function ComposerReviewCommentDetails({ comment }: { comment: ReviewCommentContext }) {
   const messages = useMessages();

@@ -35,6 +35,7 @@ import { AppText as Text } from "./ui/AppText";
 import { Sheet } from "./ui/Sheet";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { getMobileTerminalTheme } from "../features/terminal/terminalTheme";
+import { PullRequestMarkdown } from "../features/pull-requests/PullRequestMarkdown";
 
 function ContextField(props: {
   label: string;
@@ -100,6 +101,7 @@ export function ComposerContextSheet(props: {
   readonly record: ComposerContextRecord | undefined;
   readonly onClose: () => void;
   readonly onRemove?: () => void;
+  readonly onExpandWorkItem?: (() => void) | undefined;
   readonly onOpenAttachment?: () => void;
   readonly onOpenPullRequest?: () => void;
   readonly skillDescription?: string;
@@ -274,7 +276,14 @@ export function ComposerContextSheet(props: {
                 </ScrollView>
               </View>
             ) : null}
-            {record.kind === "review-comment" ? (
+            {record.kind === "review-comment" && record.workItem !== undefined ? (
+              <>
+                {props.onExpandWorkItem ? (
+                  <Button label={gt`Expand into draft`} onPress={props.onExpandWorkItem} />
+                ) : null}
+                <PullRequestMarkdown markdown={record.text} />
+              </>
+            ) : record.kind === "review-comment" ? (
               <>
                 {record.pullRequest ? (
                   <ContextField

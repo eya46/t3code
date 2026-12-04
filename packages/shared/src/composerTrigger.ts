@@ -1,7 +1,7 @@
 import { parseMarkdownFileLink, SCRIPT_PUNCTUATION } from "./markdownLinks.ts";
 import { trimMessageText } from "./model.ts";
 
-export type ComposerTriggerKind = "path" | "pull-request" | "slash-command" | "skill";
+export type ComposerTriggerKind = "path" | "pull-request" | "work-item" | "slash-command" | "skill";
 export type ComposerSlashCommand = "model" | "plan" | "default";
 
 export interface ComposerTrigger {
@@ -174,6 +174,15 @@ function detectComposerPathTrigger(token: string, tokenStart: number, cursor: nu
 
 const WHITESPACE_SCAN_CHUNK = 1024;
 
+function detectComposerWorkItemTrigger(text: string, cursor: number) {
+  const start = text.lastIndexOf("?", cursor - 1);
+  if (start < 0 || start >= cursor || cursor - start > 201) return null;
+  if (start > 0 && !/[\s\p{Ps}]/u.test(text[start - 1]!)) return null;
+  const query = text.slice(start + 1, cursor);
+  if (query && !/^[\p{L}\p{N}][\p{L}\p{M}\p{N}_\- .'’]*$/u.test(query)) return null;
+  return { kind: "work-item" as const, query, rangeStart: start, rangeEnd: cursor };
+}
+
 export function detectComposerTrigger(
   text: string,
   cursorInput: number,
@@ -210,7 +219,9 @@ export function detectComposerTrigger(
   if (pullRequestTrigger) return pullRequestTrigger;
   const skillTrigger = detectComposerSkillTrigger(token, tokenStart, cursor);
   if (skillTrigger !== undefined) return skillTrigger;
-  return detectComposerPathTrigger(token, tokenStart, cursor);
+  return (
+    detectComposerPathTrigger(token, tokenStart, cursor) ?? detectComposerWorkItemTrigger(text, cursor)
+  );
 }
 
 /** Sending trims the message, so a trigger after only whitespace still starts it. */

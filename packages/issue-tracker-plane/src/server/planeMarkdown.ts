@@ -87,8 +87,15 @@ function markdown(node: Child, origin: string, depth: number): string {
         ? block(`${fence}\n${raw.trimEnd()}\n${fence}`)
         : `${fence} ${raw} ${fence}`;
     }
-    case "img":
-      return attr("alt") ? escape(attr("alt") ?? "") : "";
+    case "img": {
+      const alt = escape(attr("alt") || "Image");
+      const src = attr("src");
+      const url = src === undefined ? null : URL.parse(src, origin);
+      if (!url || url.protocol !== "https:" || url.username || url.password) return alt;
+      const target = url.href.replace(/[<>]/gu, (char) => encodeURIComponent(char));
+      const planeAsset = url.origin === origin && url.pathname.startsWith("/api/assets/");
+      return `${planeAsset ? "!" : ""}[${alt}](<${target}>)`;
+    }
     case "a": {
       const href = attr("href");
       const url = href === undefined ? null : URL.parse(href, origin);

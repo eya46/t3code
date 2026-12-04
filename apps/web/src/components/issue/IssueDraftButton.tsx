@@ -1,4 +1,5 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { planeIssueContextRecord } from "@t3tools/client-runtime/issue-composer";
 import type {
   EnvironmentId,
   IssueComment,
@@ -8,7 +9,6 @@ import type {
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T } from "gt-react";
-import { FilePlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
@@ -17,7 +17,8 @@ import { ThreadLinkPicker } from "../ThreadLinkPicker";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { toastManager } from "../ui/toast";
-import { appendIssueComposerDraft } from "./issueComposerDraft";
+import { reviewCommentFromRecord } from "~/lib/composerContextRecords";
+import { PlaneIcon } from "./PlaneIcon";
 
 export function IssueDraftButton({
   detail,
@@ -38,9 +39,10 @@ export function IssueDraftButton({
   const currentThread = threadRef?.environmentId === environmentId ? threadRef : null;
 
   function insert(ref: ScopedThreadRef) {
-    const drafts = useComposerDraftStore.getState();
-    const existing = drafts.getComposerDraft(ref)?.prompt ?? "";
-    drafts.setPrompt(ref, appendIssueComposerDraft(existing, detail, comments, hasOlderComments));
+    const record = planeIssueContextRecord(detail, comments, hasOlderComments);
+    useComposerDraftStore
+      .getState()
+      .addReviewComment(ref, reviewCommentFromRecord(record), { insertAtCaret: false });
     toastManager.add({ type: "success", title: <T>Issue added to chat draft</T> });
   }
 
@@ -59,7 +61,7 @@ export function IssueDraftButton({
         variant="outline"
         onClick={() => (currentThread ? insert(currentThread) : setOpen(true))}
       >
-        <FilePlusIcon aria-hidden />
+        <PlaneIcon className="size-4" />
         <T>Add to chat draft</T>
       </Button>
       {open ? (

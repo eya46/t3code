@@ -5,6 +5,7 @@ import {
 import type {
   EnvironmentId,
   EnvironmentMachineKind,
+  IssueRef,
   PullRequestContextMetadata,
   ScopedThreadRef,
   ServerProviderSkill,
@@ -27,11 +28,19 @@ import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/cn";
 import type { ModelOption } from "../../lib/modelOptions";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
+import { PlaneIcon } from "../issues/PlaneIcon";
 export type ComposerCommandItem =
   | {
       readonly id: string;
       readonly type: "pull-request";
       readonly pullRequest: PullRequestContextMetadata;
+      readonly label: string;
+      readonly description: string;
+    }
+  | {
+      readonly id: string;
+      readonly type: "work-item";
+      readonly issue: IssueRef;
       readonly label: string;
       readonly description: string;
     }
@@ -134,6 +143,7 @@ function itemIcon(item: ComposerCommandItem, m: M): AppSymbolName | null {
       return SKILL_SOURCE_SYMBOL_BY_KIND[resolveProviderSkillSourceKind(item.skill)];
     case "path":
     case "model":
+    case "work-item":
       return null;
     case "thread":
       return "text.bubble";
@@ -150,6 +160,8 @@ function groupLabel(
   switch (triggerKind) {
     case "pull-request":
       return resolve(msg("Pull requests"));
+    case "work-item":
+      return resolve(msg("Plane work items"));
     case "slash-command":
       return resolve(msg("Commands"));
     case "skill":
@@ -174,6 +186,8 @@ function emptyText(
   switch (triggerKind) {
     case "pull-request":
       return resolve(msg("No matching pull requests."));
+    case "work-item":
+      return resolve(msg("No matching Plane work items."));
     case "path":
       return resolve(msg("No matching mentions."));
     case "skill":
@@ -209,6 +223,8 @@ const CommandRow = memo(function CommandRow(props: {
           provider={props.item.option.providerDriver}
           size={16}
         />
+      ) : props.item.type === "work-item" ? (
+        <PlaneIcon size={16} />
       ) : iconName ? (
         <SymbolView
           name={iconName}

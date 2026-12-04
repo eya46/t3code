@@ -14584,5 +14584,17 @@
   "35191466396e93e0": ["+", ["percent"], " % nu"],
   "eb1790e015a8b351": ["+", ["percent"], " % Återställs strax"],
   "8e371011c030c973": ["+", ["percent"], " % om ", ["duration"]],
-  "69b9a667f6add019": ["Referens i ", ["source"]]
+  "69b9a667f6add019": ["Referens i ", ["source"]],
+  "17ad198145c5bc58": [
+    "Connected as ",
+    ["account"],
+    " · Link Plane projects in your T3 Code project settings."
+  ],
+  "2a48af64fd591abe": "Expand into draft",
+  "3f7b2d51435aa218": "Plane work items",
+  "b108144130190d13": "No matching Plane work items.",
+  "9e72dfd850a50ca1": "Find Plane work items",
+  "a6e366b9bd07bbe0": "Could not read Plane work items.",
+  "12abf9dd31d31a55": "Choose the Plane projects to search from this T3 Code project.",
+  "2b65c340e6e16ffa": "Connect Plane in Settings → Issue trackers first."
 }
