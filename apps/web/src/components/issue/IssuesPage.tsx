@@ -11,6 +11,7 @@ import {
   type HeldIssuePage,
 } from "@t3tools/client-runtime/issue-list";
 import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
+import { issueWorkflowOptions } from "@t3tools/client-runtime/issue-presentation";
 import { issueEntryKey } from "@t3tools/client-runtime/state/issues";
 import type {
   EnvironmentId,
@@ -233,6 +234,8 @@ export function IssuesPage() {
   const debouncedQuery = useDebouncedValue(search.q ?? "", 300);
   const listInput: IssueListInput = {
     state: search.status,
+    preferWorkflowStates: true,
+    ...(search.workflowStateId ? { workflowStateId: search.workflowStateId } : {}),
     involvement: search.who,
     limit: PAGE_SIZE,
     ...(search.host ? { host: search.host } : {}),
@@ -353,6 +356,13 @@ export function IssuesPage() {
           ]),
         )
       : held;
+  const workflow = issueWorkflowOptions([...shown.values()].map((page) => page.answer));
+  const stateOptions = [
+    ...resolveFilterOptions(STATE_TABS, resolve).filter(
+      (option) => !workflow.nativeOnly || option.value === "all",
+    ),
+    ...workflow.states.map((option) => ({ ...option, Icon: IssueGlyph.issue })),
+  ];
   const groups = groupIssues(shown, debouncedQuery, projects, search.order ?? "updated");
   const filterScopes = issueFilterScopes(
     shown,
@@ -370,6 +380,7 @@ export function IssuesPage() {
     const next: IssuesSearch = {
       who: merged.who ?? search.who,
       status: merged.status ?? search.status,
+      workflowStateId: merged.workflowStateId,
       ...(merged.hideProjects?.length ? { hideProjects: merged.hideProjects } : {}),
       ...(merged.host ? { host: merged.host } : {}),
       q: merged.q || undefined,
@@ -785,9 +796,16 @@ export function IssuesPage() {
                   }
                 />
                 <IssueFiltersMenu
-                  state={search.status}
-                  stateOptions={resolveFilterOptions(STATE_TABS, resolve)}
-                  onState={(status) => updateSearch({ status })}
+                  state={search.workflowStateId ?? (workflow.nativeOnly ? "all" : search.status)}
+                  defaultState={workflow.nativeOnly ? "all" : "open"}
+                  stateOptions={stateOptions}
+                  onState={(value) =>
+                    updateSearch(
+                      value === "open" || value === "closed" || value === "all"
+                        ? { status: value, workflowStateId: undefined }
+                        : { workflowStateId: value },
+                    )
+                  }
                   involvement={search.who}
                   involvementOptions={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
                   onInvolvement={(who) => updateSearch({ who })}
@@ -798,7 +816,9 @@ export function IssuesPage() {
                   onAssignee={(assignee) => updateSearch({ assignee })}
                   projects={filterProjects}
                   hiddenProjects={hiddenProjects}
-                  onHiddenProjects={(hideProjects) => updateSearch({ hideProjects })}
+                  onHiddenProjects={(hideProjects) =>
+                    updateSearch({ hideProjects, workflowStateId: undefined })
+                  }
                 />
                 <SavedViewsMenu
                   kind={ISSUE_SAVED_VIEWS}
@@ -808,6 +828,7 @@ export function IssuesPage() {
                     updateSearch({
                       who: view.who,
                       status: view.status,
+                      workflowStateId: view.workflowStateId,
                       hideProjects: view.hideProjects,
                       host: view.host,
                       q: view.q,
@@ -822,7 +843,9 @@ export function IssuesPage() {
                     label={gt`Filter by tracker`}
                     value={search.host ?? ""}
                     options={hostOptions}
-                    onChange={(host) => updateSearch({ host: host || undefined })}
+                    onChange={(host) =>
+                      updateSearch({ host: host || undefined, workflowStateId: undefined })
+                    }
                   />
                 ) : null}
                 <Button

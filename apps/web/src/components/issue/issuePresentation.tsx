@@ -7,6 +7,7 @@ import { JiraIcon, LinearIcon, type Icon } from "~/components/Icons";
 import { getSourceControlPresentationForKind } from "~/sourceControlPresentation";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { PlaneIcon } from "./PlaneIcon";
 import { PULL_REQUEST_STATE_PRESENTATION } from "../pullRequest/pullRequestIcons";
 
 export const IssueGlyph = { issue: CircleDotIcon } as const;
@@ -15,7 +16,7 @@ export const IssueGlyph = { issue: CircleDotIcon } as const;
 const STANDALONE_TRACKERS: Partial<Record<string, { providerName: string; Icon: Icon }>> = {
   linear: { providerName: "Linear", Icon: LinearIcon },
   jira: { providerName: "Jira", Icon: JiraIcon },
-  plane: { providerName: "Plane", Icon: TicketIcon },
+  plane: { providerName: "Plane", Icon: PlaneIcon },
 };
 
 /** A git host's tracker wears the host's own icon and name; a standalone tracker wears its kind. */

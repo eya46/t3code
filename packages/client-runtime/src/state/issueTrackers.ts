@@ -136,6 +136,11 @@ export function issueTrackerSummary(
   const linked = Object.values(bindings).filter((binding) =>
     issueTrackerBindingIsFor(binding, tracker),
   ).length;
+  if (linked === 0 && tracker.tracker === "plane") {
+    return resolve(
+      msg`Connected as ${{ account: tracker.account }} · Link Plane projects in your T3 Code project settings.`,
+    );
+  }
   return linked === 0
     ? knownTrackerSentence(
         `Connected as ${tracker.account} · no projects linked yet. Link one to a ${tracker.displayName} ${tracker.scopeNoun} to list its issues.`,

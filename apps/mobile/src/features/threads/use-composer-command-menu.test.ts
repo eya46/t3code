@@ -7,6 +7,10 @@ vi.mock("../../state/queries", () => ({
   useComposerPathSearch: () => ({ entries: [], isPending: false }),
   useComposerPullRequestSearch: () => ({ entries: [], isPending: false, error: null }),
 }));
+vi.mock("../../state/issues", () => ({ issueEnvironment: {} }));
+vi.mock("../../state/issueTrackers", () => ({ issueTrackerEnvironment: {} }));
+vi.mock("../../state/query", () => ({ useEnvironmentQuery: vi.fn() }));
+vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: vi.fn() }));
 vi.mock("../../state/use-composer-drafts", () => ({
   getComposerDraftSnapshot: vi.fn(),
   setComposerDraftContext: vi.fn(),

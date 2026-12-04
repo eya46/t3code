@@ -45,9 +45,10 @@ import {
 
 /** Every issue list filter behind one button, as the pull request page keeps its own. */
 export function IssueFiltersMenu(props: {
-  state: IssueListState;
-  stateOptions: ReadonlyArray<PullRequestFilterOption<IssueListState>>;
-  onState: (state: IssueListState) => void;
+  state: string;
+  defaultState?: string;
+  stateOptions: ReadonlyArray<PullRequestFilterOption<string>>;
+  onState: (state: string) => void;
   involvement: IssueInvolvement;
   involvementOptions: ReadonlyArray<PullRequestFilterOption<IssueInvolvement>>;
   onInvolvement: (involvement: IssueInvolvement) => void;
@@ -63,7 +64,7 @@ export function IssueFiltersMenu(props: {
   const gt = useGT();
   const [open, setOpen] = useState(false);
   const count = [
-    props.state !== "open",
+    props.state !== (props.defaultState ?? "open"),
     props.involvement !== "all",
     props.hiddenProjects.size > 0,
     props.assignee,

@@ -740,6 +740,10 @@
       "types": "./src/issuePresentation.ts",
       "default": "./src/issuePresentation.ts"
     },
+    "./issue-composer": {
+      "types": "./src/issueComposer.ts",
+      "default": "./src/issueComposer.ts"
+    },
     "./issue-list": {
       "types": "./src/issueList.ts",
       "default": "./src/issueList.ts"

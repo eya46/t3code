@@ -185,8 +185,13 @@ describe("IssueDetailPanel", () => {
       />,
     );
     await screen.getByRole("button", { name: "Add to chat draft" }).click();
-    expect(useComposerDraftStore.getState().getComposerDraft(threadRef)?.prompt).toMatch(
-      /^Retain my unsent text\.[\s\S]*RPT-12 Export reports[\s\S]*Add XLSX support\./u,
+    const draft = useComposerDraftStore.getState().getComposerDraft(threadRef);
+    expect(draft?.prompt).toMatch(
+      /^Retain my unsent text\. \[\?RPT-12\]\(t3-context:\/\/v1\/review-comment\//u,
+    );
+    expect(draft?.prompt).not.toContain("Add XLSX support.");
+    expect(draft?.reviewComments[0]?.text).toMatch(
+      /RPT-12 Export reports[\s\S]*Add XLSX support\./u,
     );
   });
 

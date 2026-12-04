@@ -47,6 +47,7 @@ export const IssueSavedView = Schema.Struct({
   ...SavedViewIdentity.fields,
   query: Schema.String,
   state: IssueListState,
+  workflowStateId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(128))),
   involvement: IssueInvolvement,
   sort: IssueListSort,
   labels: Schema.Array(Schema.String),

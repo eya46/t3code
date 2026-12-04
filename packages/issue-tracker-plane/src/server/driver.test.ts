@@ -11,6 +11,8 @@ const PROJECT = "aaaaaaaa-0000-0000-0000-000000000001";
 const OTHER_PROJECT = "aaaaaaaa-0000-0000-0000-000000000002";
 const ISSUE = "bbbbbbbb-0000-0000-0000-000000000001";
 const STATE = "cccccccc-0000-0000-0000-000000000001";
+const CANCELLED = "cccccccc-0000-0000-0000-000000000002";
+const ATTACHMENT = "dddddddd-0000-0000-0000-000000000001";
 const RELATED = "bbbbbbbb-0000-0000-0000-000000000002";
 const KEY = "test-fixture";
 const credential = { token: KEY, fields: { site: `${ORIGIN}/`, workspace: "team" } };
@@ -26,7 +28,7 @@ const issue = {
   updated_at: "2026-12-04T10:12:00Z",
   state: { name: "Review", group: "started" },
   description_html:
-    "<p>Export &amp; verify.</p><h2>Acceptance criteria</h2><ul><li>Readable <strong>XLSX</strong></li></ul><a href='javascript:alert(1)'>No script link</a><img src='https://media.invalid/a.png' alt='Chart'>",
+    "<p>Export &amp; verify.</p><h2>Acceptance criteria</h2><ul><li>Readable <strong>XLSX</strong></li></ul><a href='javascript:alert(1)'>No script link</a><img src='/api/assets/v2/workspaces/team/chart/' alt='Chart'><img src='https://media.invalid/a.png' alt='External image'>",
 };
 const project = { id: PROJECT, name: "Reports", identifier: "RPT" };
 const page = (results: unknown[], next: string | null = null) => ({
@@ -133,7 +135,12 @@ describe("Plane tracker", () => {
             case scope:
               return json(project);
             case `${scope}states/`:
-              return json(page([{ id: STATE, name: "Review", group: "started" }]));
+              return json(
+                page([
+                  { id: STATE, name: "Review", group: "started" },
+                  { id: CANCELLED, name: "Archived by QA", group: "cancelled" },
+                ]),
+              );
             case `${scope}work-items/`:
               expect(url.searchParams.get("order_by")).toBe("-updated_at");
               return url.searchParams.get("cursor") === "second"
@@ -144,14 +151,33 @@ describe("Plane tracker", () => {
                         {
                           ...issue,
                           name: "Closed",
-                          state: { name: "Cancelled", group: "cancelled" },
+                          state: { id: CANCELLED, name: "Archived by QA", group: "cancelled" },
                         },
                       ],
                       "second",
                     ),
                   );
+            case "/api/v1/workspaces/team/work-items/RPT-17/":
+              return json({ ...issue, state: STATE });
+            case "/api/v1/workspaces/team/work-items/search/":
+              expect(url.searchParams.get("search")).toBe("workbook");
+              expect(url.searchParams.get("project_id")).toBe(PROJECT);
+              return json({
+                issues: [
+                  { id: RELATED, project_id: OTHER_PROJECT },
+                  { id: ISSUE, project_id: PROJECT },
+                ],
+              });
             case item:
               return json(issue);
+            case `${item}attachments/`:
+              return json([
+                {
+                  id: ATTACHMENT,
+                  attributes: { name: "Export.xlsx" },
+                  asset_url: "https://storage.invalid/signed",
+                },
+              ]);
             case `${item}comments/`:
               return url.searchParams.get("cursor") === "older"
                 ? json(
@@ -184,12 +210,16 @@ describe("Plane tracker", () => {
         const api = yield* tracker;
         const listed = yield* api.listIssues({
           ...target,
-          state: "open",
+          state: "all",
+          workflowStateId: STATE,
           involvement: "all",
           sort: "updated",
           limit: 10,
-          query: "rpt-17",
         });
+        expect(listed.workflowStates).toEqual([
+          { id: STATE, name: "Review", scopeLabel: "RPT" },
+          { id: CANCELLED, name: "Archived by QA", scopeLabel: "RPT" },
+        ]);
         expect(listed.items).toMatchObject([
           {
             key: ISSUE,
@@ -199,12 +229,34 @@ describe("Plane tracker", () => {
           },
         ]);
         expect(calls.some((url) => url.pathname === item)).toBe(false);
+        const searchInput = {
+          ...target,
+          state: "all",
+          involvement: "all",
+          sort: "updated",
+          limit: 10,
+        } as const;
+        expect(
+          (yield* api.listIssues({ ...searchInput, query: "rpt-17" })).items.map(
+            (item) => item.key,
+          ),
+        ).toEqual([ISSUE]);
+        expect(
+          (yield* api.listIssues({ ...searchInput, query: "RPT-workbook" })).items.map(
+            (item) => item.key,
+          ),
+        ).toEqual([ISSUE]);
+        expect(calls.some((url) => url.pathname.includes(RELATED))).toBe(false);
         const detail = yield* api.getIssue(target);
         expect(detail.viewerPermissions.comment).toBe(false);
         expect(detail.body).toContain("## Acceptance criteria");
         expect(detail.body).toContain("- Readable **XLSX**");
         expect(detail.body).toContain(`/team/projects/${OTHER_PROJECT}/issues/${RELATED}`);
-        expect(detail.body).not.toMatch(/javascript:|media\.invalid/u);
+        expect(detail.body).toContain(`![Chart](<${ORIGIN}/api/assets/v2/workspaces/team/chart/>)`);
+        expect(detail.body).toContain(
+          `[Export.xlsx](<${ORIGIN}/api/assets/v2/workspaces/team/projects/${PROJECT}/issues/${ISSUE}/attachments/${ATTACHMENT}/>)`,
+        );
+        expect(detail.body).not.toMatch(/javascript:|!\[External image\]|storage\.invalid/u);
         expect(detail.comments[0]?.body).toBe("Use *XLSX*.");
         expect(detail.commentsCursor).toBe("older");
         const older = yield* api.getComments({ ...target, cursor: "older" });

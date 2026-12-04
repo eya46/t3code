@@ -44,6 +44,13 @@ import {
   type EnvironmentQueryTarget,
 } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
+import { issueEnvironment } from "~/state/issues";
+import { issueTrackerEnvironment } from "~/state/issueTrackers";
+import {
+  hasPlaneProjectBinding,
+  planeComposerItem,
+  planeComposerListInput,
+} from "@t3tools/client-runtime/issue-composer";
 import { useComposerPathSearch, useDebouncedValue, useThreadSearch } from "~/state/queries";
 import {
   matchesPullRequestQuery,
@@ -63,7 +70,7 @@ const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
   [];
 
-/** Builds the @, /, $ and # suggestion lists, running the searches each trigger needs. */
+/** Builds the suggestion lists, running only the searches the active trigger needs. */
 export function useComposerMenuItems({
   composerTrigger,
   environmentId,
@@ -71,6 +78,7 @@ export function useComposerMenuItems({
   gitCwd,
   activeThreadId,
   pullRequestProjectId,
+  issueProjectId,
   pullRequestRepository,
   threadPullRequests,
   sideChatAvailable,
@@ -91,6 +99,7 @@ export function useComposerMenuItems({
   readonly gitCwd: string | null;
   readonly activeThreadId: ThreadId | null;
   readonly pullRequestProjectId: ProjectId | null;
+  readonly issueProjectId: ProjectId | null;
   readonly pullRequestRepository: string | null;
   readonly threadPullRequests: ReadonlyArray<ThreadPullRequestLink> | undefined;
   readonly sideChatAvailable: boolean;
@@ -113,6 +122,23 @@ export function useComposerMenuItems({
   // Thread mentions rank by recency as of when the composer mounted.
   const [now] = useState(() => Date.now());
   const composerTriggerKind = composerTrigger?.kind ?? null;
+  const planeConnections = useEnvironmentQuery(
+    issueProjectId === null
+      ? null
+      : issueTrackerEnvironment.connections({ environmentId, input: {} }),
+  );
+  const planeAvailable =
+    issueProjectId !== null && hasPlaneProjectBinding(planeConnections.data, issueProjectId);
+  const planeQuery = composerTrigger?.kind === "work-item" ? composerTrigger.query.trim() : "";
+  const settledPlaneQuery = useDebouncedValue(planeQuery, 180);
+  const planeList = useEnvironmentQuery(
+    composerTriggerKind === "work-item" && planeAvailable && planeQuery === settledPlaneQuery
+      ? issueEnvironment.list({
+          environmentId,
+          input: planeComposerListInput(issueProjectId, settledPlaneQuery),
+        })
+      : null,
+  );
   const pathTriggerQuery = composerTrigger?.kind === "path" ? composerTrigger.query : "";
   const pullRequestTriggerQuery =
     composerTrigger?.kind === "pull-request" ? composerTrigger.query : "";
@@ -212,6 +238,12 @@ export function useComposerMenuItems({
 
   const items = ((): ComposerCommandItem[] => {
     if (!composerTrigger) return [];
+    if (composerTrigger.kind === "work-item") {
+      return (planeList.data?.entries ?? [])
+        .filter((entry) => entry.tracker === "plane")
+        .slice(0, 12)
+        .map(planeComposerItem);
+    }
     if (composerTrigger.kind === "path") {
       return [
         ...matchComposerThreadItems(
@@ -427,6 +459,8 @@ export function useComposerMenuItems({
     return [];
   })();
   const isLoading =
+    (composerTriggerKind === "work-item" &&
+      (planeList.isPending || planeConnections.isPending || planeQuery !== settledPlaneQuery)) ||
     (composerTriggerKind === "path" && workspaceEntries.isPending) ||
     ((composerTriggerKind === "skill" || composerTriggerKind === "slash-command") &&
       workspaceSkillsScanning) ||
@@ -438,6 +472,17 @@ export function useComposerMenuItems({
         pullRequestTriggerNumber !== debouncedPullRequestNumber ||
         exactPullRequestLookup.isPending));
   const emptyState = (() => {
+    if (composerTriggerKind === "work-item") {
+      if (
+        planeList.error !== null ||
+        planeConnections.error !== null ||
+        planeList.data?.errors.length
+      )
+        return gt`Could not read Plane work items.`;
+      if (!planeAvailable)
+        return gt`Bind a Plane project in this T3 Code project's settings first.`;
+      return gt`No matching Plane work items.`;
+    }
     if (composerTriggerKind === "skill") {
       return gt`No skills found. Try / to browse provider commands.`;
     }
@@ -460,5 +505,5 @@ export function useComposerMenuItems({
       : gt`No matching command.`;
   })();
 
-  return { items, isLoading, emptyState };
+  return { items, isLoading, emptyState, planeAvailable };
 }

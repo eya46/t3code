@@ -6,8 +6,15 @@ vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
 vi.mock("../../state/queries", () => ({
   useComposerPathSearch: () => ({ entries: [], isPending: false }),
   useComposerPullRequestSearch: () => ({ entries: [], isPending: false, error: null }),
+  useDebouncedValue: (value: string) => value,
   useThreadSearch: () => undefined,
 }));
+vi.mock("../../state/issues", () => ({ issueEnvironment: { readDetail: Symbol("readDetail") } }));
+vi.mock("../../state/issueTrackers", () => ({ issueTrackerEnvironment: {} }));
+vi.mock("../../state/query", () => ({
+  useEnvironmentQuery: () => ({ data: null, error: null, isPending: false }),
+}));
+vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
 vi.mock("../../state/use-composer-drafts", () => ({
   getComposerDraftSnapshot: vi.fn(),
   setComposerDraftContext: vi.fn(),

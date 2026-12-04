@@ -30,7 +30,8 @@ import { StackActions, useFocusEffect, useNavigation } from "@react-navigation/n
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
-import { Keyboard, Platform, View } from "react-native";
+import { Keyboard, Platform, Pressable, View } from "react-native";
+import { PlaneIcon } from "../issues/PlaneIcon";
 import { composerImageGallery } from "../../lib/composerImageGallery";
 import { filePreviewGallery } from "../../lib/filePreviewGallery";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -449,6 +450,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     currentThreadId: props.selectedThread.id,
     projectCwd: props.projectCwd,
     pullRequestProjectId: props.serverConfig ? (project?.id ?? null) : null,
+    planeProjectId: props.serverConfig?.environment.capabilities.issues
+      ? (project?.id ?? null)
+      : null,
     pullRequestRepository: project?.repositoryIdentity?.displayName ?? null,
     threadPullRequests: props.selectedThread.pullRequests,
     selectedProviderStatus,
@@ -873,6 +877,20 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 onPickMedia={props.onPickDraftMedia}
                 onPickFiles={props.onPickDraftFiles}
               />
+              {composerMenu.planeAvailable ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={gt`Find Plane work items`}
+                  className="size-[44px] shrink-0 items-center justify-center rounded-full active:opacity-70 disabled:opacity-50"
+                  disabled={isSubmissionLocked}
+                  onPress={() => {
+                    composerMenu.openPlaneSearch();
+                    inputRef.current?.focus();
+                  }}
+                >
+                  <PlaneIcon />
+                </Pressable>
+              ) : null}
               <Animated.View
                 className="min-w-0 flex-1"
                 onLayout={compactEditor.onEditorLayout}

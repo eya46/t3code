@@ -7,6 +7,7 @@ import {
 import {
   type EnvironmentId,
   type EnvironmentMachineKind,
+  type IssueRef,
   type ProjectEntry,
   type ProviderDriverKind,
   type ProviderInstanceId,
@@ -37,6 +38,7 @@ import { PierreEntryIcon } from "./PierreEntryIcon";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ComposerBanner } from "./ComposerBanner";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
+import { PlaneIcon } from "../issue/PlaneIcon";
 
 export type ComposerCommandItem =
   | {
@@ -78,6 +80,7 @@ export type ComposerCommandItem =
       label: string;
       description: string;
     }
+  | { id: string; type: "work-item"; issue: IssueRef; label: string; description: string }
   | {
       id: string;
       type: "thread";
@@ -265,7 +268,9 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                   ? gt`Searching workspace skills...`
                   : props.triggerKind === "pull-request"
                     ? gt`Finding pull request...`
-                    : gt`Searching workspace files...`
+                    : props.triggerKind === "work-item"
+                      ? gt`Searching Plane…`
+                      : gt`Searching workspace files...`
                 : (props.emptyStateText ??
                   (props.triggerKind === "skill"
                     ? gt`No skills found. Try / to browse provider commands.`
@@ -358,6 +363,9 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           iconClassName="size-4"
         />
       ) : null}
+      {props.item.type === "work-item" ? (
+        <PlaneIcon className="size-4 shrink-0 text-secondary-label" />
+      ) : null}
       {pullRequestPresentation ? (
         <pullRequestPresentation.Icon
           role="img"
@@ -409,6 +417,7 @@ export function composerSuggestionOptionId(listId: string, itemId: string): stri
 const LISTBOX_LABEL_BY_TRIGGER: Record<ComposerTriggerKind, string> = {
   path: msg("Files and folders"),
   "pull-request": msg("Pull requests"),
+  "work-item": msg("Plane work items"),
   "slash-command": msg("Commands"),
   skill: msg("Skills"),
 };

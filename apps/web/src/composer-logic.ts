@@ -11,6 +11,7 @@ import {
 } from "@t3tools/shared/assistantCitations";
 import {
   detectComposerPullRequestTrigger,
+  detectComposerWorkItemTrigger,
   isCurrencyAmountQuery,
   isPathWord,
 } from "@t3tools/shared/composerTrigger";
@@ -25,12 +26,12 @@ import {
   type ShortcutMatchContext,
 } from "./keybindings";
 
-export type ComposerTriggerKind = "path" | "pull-request" | "slash-command" | "skill";
+export type { ComposerTriggerKind } from "@t3tools/shared/composerTrigger";
 export type ComposerSlashCommand = "model" | "side" | "btw" | "clear";
 export type ComposerSubmissionIntent = "foreground" | "background" | "next" | "alternate";
 
 export interface ComposerTrigger {
-  kind: ComposerTriggerKind;
+  kind: import("@t3tools/shared/composerTrigger").ComposerTriggerKind;
   query: string;
   rangeStart: number;
   rangeEnd: number;
@@ -307,7 +308,7 @@ export function detectComposerTrigger(text: string, cursorInput: number): Compos
     };
   }
   if (!token.startsWith("@")) {
-    return null;
+    return detectComposerWorkItemTrigger(text, cursor);
   }
 
   return {

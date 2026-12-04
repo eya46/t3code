@@ -17,6 +17,7 @@ import {
 export interface IssueListPreferences {
   readonly who: IssueInvolvement;
   readonly status: IssueListState;
+  readonly workflowStateId?: string | undefined;
   /** Projects left out of the list, so a project added later shows. */
   readonly hideProjects?: ReadonlyArray<readonly [EnvironmentId, ProjectId]> | undefined;
   readonly host?: string | undefined;
@@ -52,6 +53,7 @@ export function boundIssueFilterText(value: string): string {
 export const IssueListPreferencesSchema = Schema.Struct({
   who: IssueInvolvement,
   status: IssueListState,
+  workflowStateId: Schema.optional(BoundedPreference),
   hideProjects: Schema.optional(
     Schema.Array(Schema.Tuple([EnvironmentId, ProjectId])).check(
       Schema.isMaxLength(ISSUE_LIST_MAX_EXCLUDED_PROJECTS),
@@ -75,6 +77,7 @@ function storage(): PreferenceStorage | undefined {
 export function issueListPreferences(search: {
   readonly who: IssueInvolvement;
   readonly status: IssueListState;
+  readonly workflowStateId?: string | undefined;
   readonly hideProjects?: ReadonlyArray<readonly [EnvironmentId, ProjectId]> | undefined;
   readonly host?: string | undefined;
   readonly q?: string | undefined;
@@ -89,9 +92,11 @@ export function issueListPreferences(search: {
     .map(boundIssueFilterText)
     .filter((entry) => entry.length > 0);
   const assignee = search.assignee ? boundIssueFilterText(search.assignee) : "";
+  const workflowStateId = search.workflowStateId ? boundIssueFilterText(search.workflowStateId) : "";
   return {
     who: search.who,
     status: search.status,
+    ...(workflowStateId ? { workflowStateId } : {}),
     ...(search.hideProjects?.length
       ? { hideProjects: search.hideProjects.slice(0, ISSUE_LIST_MAX_EXCLUDED_PROJECTS) }
       : {}),
