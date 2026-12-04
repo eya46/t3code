@@ -12867,5 +12867,17 @@
   "0ee67c40e79362f8": "Dossier de travail introuvable",
   "2df76011417604dd": "Cette conversation continuera dans un dossier vide. Son historique reste ici.",
   "9ed416604a3e6a5f": "L’historique de la conversation est conservé. Les fichiers restent dans leur dossier actuel.",
-  "6837963e9a802a65": "Dossier actuel"
+  "6837963e9a802a65": "Dossier actuel",
+  "17ad198145c5bc58": [
+    "Connected as ",
+    ["account"],
+    " · Link Plane projects in your T3 Code project settings."
+  ],
+  "2a48af64fd591abe": "Expand into draft",
+  "3f7b2d51435aa218": "Plane work items",
+  "b108144130190d13": "No matching Plane work items.",
+  "9e72dfd850a50ca1": "Find Plane work items",
+  "a6e366b9bd07bbe0": "Could not read Plane work items.",
+  "12abf9dd31d31a55": "Choose the Plane projects to search from this T3 Code project.",
+  "2b65c340e6e16ffa": "Connect Plane in Settings → Issue trackers first."
 }

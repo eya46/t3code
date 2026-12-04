@@ -183,6 +183,12 @@ export const PreviewAnnotationContextRecord = Schema.Struct({
 });
 export type PreviewAnnotationContextRecord = typeof PreviewAnnotationContextRecord.Type;
 
+export const PlaneWorkItemContextMetadata = Schema.Struct({
+  displayKey: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+  title: TrimmedNonEmptyString.check(Schema.isMaxLength(1024)),
+});
+export type PlaneWorkItemContextMetadata = typeof PlaneWorkItemContextMetadata.Type;
+
 export const ReviewCommentContextRecord = Schema.Struct({
   ...recordBase,
   kind: Schema.Literal("review-comment"),
@@ -196,6 +202,7 @@ export const ReviewCommentContextRecord = Schema.Struct({
   diff: BoundedString(COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS),
   fenceLanguage: Schema.optionalKey(BoundedString(64)),
   pullRequest: Schema.optionalKey(PullRequestContextMetadata),
+  workItem: Schema.optionalKey(PlaneWorkItemContextMetadata),
 }).check(Schema.makeFilter((record) => record.endIndex >= record.startIndex));
 export type ReviewCommentContextRecord = typeof ReviewCommentContextRecord.Type;
 

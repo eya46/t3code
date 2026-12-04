@@ -23774,5 +23774,21 @@
   "b8a476b047eed214": "Высокий",
   "1385dbf1d12edecf": "Средний",
   "864a3c4e018e6a72": "Низкий",
-  "50c8d16fe223e3a2": "Без приоритета"
+  "50c8d16fe223e3a2": "Без приоритета",
+  "17ad198145c5bc58": [
+    "Connected as ",
+    ["account"],
+    " · Link Plane projects in your T3 Code project settings."
+  ],
+  "aabc4ebdc95e13bd": "Plane work item",
+  "78ea2c94609f4f3d": "Expand into draft",
+  "9e72dfd850a50ca1": "Find Plane work items",
+  "6cbfb20608f843f7": "Find Plane work items (?)",
+  "3f7b2d51435aa218": "Plane work items",
+  "00abba6d891f3af3": "Searching Plane…",
+  "a6e366b9bd07bbe0": "Could not read Plane work items.",
+  "77744d4dbd2feb93": "Bind a Plane project in this T3 Code project's settings first.",
+  "b108144130190d13": "No matching Plane work items.",
+  "12abf9dd31d31a55": "Choose the Plane projects to search from this T3 Code project.",
+  "2b65c340e6e16ffa": "Connect Plane in Settings → Issue trackers first."
 }

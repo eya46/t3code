@@ -1,4 +1,14 @@
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
+import {
+  hasPlaneProjectBinding,
+  planeComposerItem,
+  planeComposerListInput,
+  planeIssueContextRecord,
+} from "@t3tools/client-runtime/issue-composer";
+import { issueEnvironment } from "../../state/issues";
+import { issueTrackerEnvironment } from "../../state/issueTrackers";
+import { useEnvironmentQuery } from "../../state/query";
+import { useAtomCommand } from "../../state/use-atom-command";
 import * as Dialog from "../../components/ui/Dialog";
 import type {
   EnvironmentId,
@@ -30,6 +40,8 @@ import { environmentComposerContext, pullRequestComposerContext } from "../../li
 import { uuidv4 } from "../../lib/uuid";
 import {
   getComposerDraftSnapshot,
+  rememberComposerDraftSelection,
+  setComposerDraftText,
   setComposerDraftContext,
   useComposerDraftSelection,
 } from "../../state/use-composer-drafts";
@@ -67,6 +79,7 @@ import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace
 import {
   useComposerPathSearch,
   useComposerPullRequestSearch,
+  useDebouncedValue,
   useThreadSearch,
 } from "../../state/queries";
 import type { ModelOption } from "../../lib/modelOptions";
@@ -268,6 +281,7 @@ export function useComposerCommandMenu({
   currentThreadId = null,
   projectCwd,
   pullRequestProjectId = null,
+  planeProjectId = null,
   pullRequestRepository = null,
   threadPullRequests,
   selectedProviderStatus,
@@ -294,6 +308,7 @@ export function useComposerCommandMenu({
   readonly currentThreadId?: ThreadId | null;
   readonly projectCwd: string | null;
   readonly pullRequestProjectId?: ProjectId | null;
+  readonly planeProjectId?: ProjectId | null;
   readonly pullRequestRepository?: string | null;
   readonly threadPullRequests?: ReadonlyArray<ThreadPullRequestLink>;
   readonly selectedProviderStatus: ServerProvider | null;
@@ -356,12 +371,34 @@ export function useComposerCommandMenu({
     setSelection(nextSelection);
   };
 
+  const planeConnections = useEnvironmentQuery(
+    environmentId && planeProjectId
+      ? issueTrackerEnvironment.connections({ environmentId, input: {} })
+      : null,
+  );
+  const planeAvailable =
+    planeProjectId !== null && hasPlaneProjectBinding(planeConnections.data, planeProjectId);
   const trigger = (() => {
     if (!enabled || selection.start !== selection.end) {
       return null;
     }
-    return detectComposerMenuTrigger(draftMessage, selection.end);
+    const detected = detectComposerMenuTrigger(draftMessage, selection.end);
+    return detected?.kind === "work-item" && !planeAvailable ? null : detected;
   })();
+  const planeQuery = trigger?.kind === "work-item" ? trigger.query.trim() : "";
+  const settledPlaneQuery = useDebouncedValue(planeQuery, 180);
+  const planeList = useEnvironmentQuery(
+    environmentId &&
+      planeProjectId &&
+      trigger?.kind === "work-item" &&
+      planeQuery === settledPlaneQuery
+      ? issueEnvironment.list({
+          environmentId,
+          input: planeComposerListInput(planeProjectId, settledPlaneQuery),
+        })
+      : null,
+  );
+  const readIssue = useAtomCommand(issueEnvironment.readDetail, { label: "read Plane work item" });
   const pathSearch = useComposerPathSearch({
     environmentId,
     cwd: trigger?.kind === "path" ? projectCwd : null,
@@ -384,7 +421,12 @@ export function useComposerCommandMenu({
 
   const items = ((): ComposerCommandItem[] => {
     if (!trigger) return [];
-
+    if (trigger.kind === "work-item") {
+      return (planeList.data?.entries ?? [])
+        .filter((entry) => entry.tracker === "plane")
+        .slice(0, 12)
+        .map(planeComposerItem);
+    }
     if (trigger.kind === "pull-request") {
       return pullRequestSearch.entries.map((entry) => ({
         id: `pr:${entry.projectId}:${threadPullRequestKeyOf(entry)}`,
@@ -648,6 +690,17 @@ export function useComposerCommandMenu({
       setSelection({ start: result.cursor, end: result.cursor });
       return;
     }
+    if (item.type === "work-item") {
+      if (
+        environmentId &&
+        ownerKey &&
+        trigger.kind === "work-item" &&
+        items.some((candidate) => candidate.id === item.id)
+      ) {
+        void insertWorkItem(environmentId, ownerKey, item, trigger);
+      }
+      return;
+    }
     if (item.type === "pull-request") {
       if (
         !ownerKey ||
@@ -710,20 +763,74 @@ export function useComposerCommandMenu({
     onChangeDraftMessage(result.text);
   };
 
+  async function insertWorkItem(
+    target: EnvironmentId,
+    key: string,
+    item: Extract<ComposerCommandItem, { type: "work-item" }>,
+    range: ComposerTrigger,
+  ) {
+    const result = await readIssue({ environmentId: target, input: item.issue });
+    const draft = getComposerDraftSnapshot(key);
+    if (result._tag !== "Success" || draft.text !== draftMessage) return;
+    const detail = result.value;
+    const record = planeIssueContextRecord(detail, detail.comments, detail.commentsCursor !== null);
+    const existing = draft.context?.records ?? [];
+    const retained = existing.filter((entry) => entry.contextId !== record.contextId);
+    if (retained.length >= COMPOSER_CONTEXT_MAX_RECORDS) {
+      Dialog.alert(
+        gt`Too many context items`,
+        gt`Remove some context from the draft and try again.`,
+      );
+      return;
+    }
+    const next = replaceTextRange(
+      draft.text,
+      range.rangeStart,
+      range.rangeEnd,
+      `${formatComposerContextReference(record)} `,
+    );
+    setComposerDraftText(key, next.text);
+    setComposerDraftContext(key, { version: 1, records: [...retained, record] });
+    rememberComposerDraftSelection(key, next.text, { start: next.cursor, end: next.cursor });
+  }
+
+  function openPlaneSearch() {
+    const before = draftMessage[selection.start - 1];
+    const prefix = before && !/\s/u.test(before) ? " " : "";
+    const result = replaceTextRange(draftMessage, selection.start, selection.end, `${prefix}?`);
+    onChangeDraftMessage(result.text);
+    if (ownerKey)
+      rememberComposerDraftSelection(ownerKey, result.text, {
+        start: result.cursor,
+        end: result.cursor,
+      });
+    setSelection({ start: result.cursor, end: result.cursor });
+  }
+
   return {
     selection,
     onSelectionChange,
     trigger,
     items,
     skills,
+    planeAvailable,
+    openPlaneSearch,
     isLoading:
-      trigger?.kind === "pull-request" ? pullRequestSearch.isPending : pathSearch.isPending,
+      trigger?.kind === "work-item"
+        ? planeList.isPending || planeQuery !== settledPlaneQuery
+        : trigger?.kind === "pull-request"
+          ? pullRequestSearch.isPending
+          : pathSearch.isPending,
     error:
-      trigger?.kind === "pull-request"
-        ? pullRequestProjectId === null || pullRequestRepository === null
-          ? gt`Pull requests are unavailable for this project.`
-          : pullRequestSearch.error
-        : null,
+      trigger?.kind === "work-item"
+        ? planeList.error !== null || planeList.data?.errors.length
+          ? gt`Could not read Plane work items.`
+          : null
+        : trigger?.kind === "pull-request"
+          ? pullRequestProjectId === null || pullRequestRepository === null
+            ? gt`Pull requests are unavailable for this project.`
+            : pullRequestSearch.error
+          : null,
     onSelect,
   };
 }

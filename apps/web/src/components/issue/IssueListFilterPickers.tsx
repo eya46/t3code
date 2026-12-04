@@ -1,11 +1,6 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues";
-import type {
-  EnvironmentId,
-  IssueInvolvement,
-  IssueListState,
-  ProjectId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, IssueInvolvement, ProjectId } from "@t3tools/contracts";
 import { FolderGit2Icon, LayersIcon, ListFilterIcon, TagIcon, UserIcon } from "lucide-react";
 import { T, useGT, plural, part } from "gt-react";
 import { useState, type ReactNode } from "react";
@@ -43,9 +38,10 @@ import {
 
 /** Every issue list filter behind one button, as the pull request page keeps its own. */
 export function IssueFiltersMenu(props: {
-  state: IssueListState;
-  stateOptions: ReadonlyArray<PullRequestFilterOption<IssueListState>>;
-  onState: (state: IssueListState) => void;
+  state: string;
+  defaultState?: string;
+  stateOptions: ReadonlyArray<PullRequestFilterOption<string>>;
+  onState: (state: string) => void;
   involvement: IssueInvolvement;
   involvementOptions: ReadonlyArray<PullRequestFilterOption<IssueInvolvement>>;
   onInvolvement: (involvement: IssueInvolvement) => void;
@@ -61,7 +57,7 @@ export function IssueFiltersMenu(props: {
   const gt = useGT();
   const [open, setOpen] = useState(false);
   const count = [
-    props.state !== "open",
+    props.state !== (props.defaultState ?? "open"),
     props.involvement !== "all",
     props.hiddenProjects.size > 0,
     props.assignee,

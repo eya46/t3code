@@ -169,6 +169,7 @@ import {
   type TerminalContextSelection,
 } from "../../lib/terminalContext";
 import {
+  collectComposerContextReferences,
   formatComposerContextReference,
   threadContextRecord,
   toKindScopedComposerContextId,
@@ -200,6 +201,7 @@ import {
   copyableAttachmentContextRecord,
   previewAnnotationContextId,
   previewAnnotationContextRecord,
+  reviewCommentFromRecord,
   reviewCommentContextId,
   reviewCommentContextReference,
   reviewCommentContextRecord,
@@ -221,6 +223,10 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { threadContextAttachment } from "~/lib/threadContextAttachment";
+import { planeIssueContextRecord } from "@t3tools/client-runtime/issue-composer";
+import { issueEnvironment } from "~/state/issues";
+import { useAtomCommand } from "~/state/use-atom-command";
+import { PlaneIcon } from "../issue/PlaneIcon";
 import {
   type ComposerCommandItem,
   ComposerCommandMenu,
@@ -1285,6 +1291,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     items: composerMenuItems,
     isLoading: isComposerMenuLoading,
     emptyState: composerMenuEmptyState,
+    planeAvailable,
   } = useComposerMenuItems({
     composerTrigger,
     environmentId,
@@ -1292,6 +1299,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     gitCwd,
     activeThreadId,
     pullRequestProjectId,
+    issueProjectId: !activePendingProgress && canOperateThread ? activeProjectId : null,
     pullRequestRepository,
     threadPullRequests,
     sideChatAvailable: props.sideChatAvailable === true,
@@ -1307,7 +1315,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     modelMentions: { instanceEntries: providerInstanceEntries, modelOptionsByInstance },
   });
 
-  const composerMenuOpen = Boolean(composerTrigger);
+  const composerMenuOpen = Boolean(
+    composerTrigger && (composerTrigger.kind !== "work-item" || planeAvailable),
+  );
   const composerMenuSearchKey = composerTrigger
     ? `${composerSuggestionListId}:${composerTrigger.kind}:${composerTrigger.query.trim().toLowerCase()}`
     : null;
@@ -2148,6 +2158,51 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     };
   };
 
+  const readIssue = useAtomCommand(issueEnvironment.readDetail, { label: "read Plane work item" });
+  async function insertPlaneWorkItem(
+    item: Extract<ComposerCommandItem, { type: "work-item" }>,
+    trigger: ComposerTrigger,
+    original: string,
+  ) {
+    const result = await readIssue({ environmentId, input: item.issue });
+    if (
+      result._tag !== "Success" ||
+      !composerMountedRef.current ||
+      attachmentTargetKeyRef.current !== attachmentTargetKey ||
+      promptRef.current !== original
+    )
+      return;
+    const detail = result.value;
+    const record = planeIssueContextRecord(detail, detail.comments, detail.commentsCursor !== null);
+    const replacement = `${formatComposerContextReference(record)} `;
+    const end = extendReplacementRangeForTrailingSpace(original, trigger.rangeEnd, replacement);
+    if (applyPromptReplacement(trigger.rangeStart, end, replacement)) {
+      addComposerDraftReviewComment(composerDraftTarget, reviewCommentFromRecord(record), {
+        appendReference: false,
+      });
+      setComposerHighlightedItemId(null);
+    }
+  }
+
+  function expandWorkItem(id: ComposerContextId, markdown: string) {
+    const current = promptRef.current;
+    const reference = collectComposerContextReferences(current).find(
+      (item) => item.contextId === id,
+    );
+    if (!reference) return;
+    if (
+      applyPromptReplacement(reference.start, reference.end, `\n\n${markdown}\n\n`) &&
+      !collectInlineContextIds(promptRef.current).includes(id)
+    ) {
+      const comment = composerReviewComments.find(
+        (entry) => reviewCommentContextId(entry.id) === id,
+      );
+      if (comment)
+        useComposerDraftStore.getState().removeReviewComment(composerDraftTarget, comment.id);
+    }
+  }
+  const expandWorkItemStable = useStableCallback(expandWorkItem);
+
   const { onUsageLimitsCommand } = props;
   const onSelectComposerItem = (item: ComposerCommandItem) => {
     if (composerSelectLockRef.current) return;
@@ -2246,6 +2301,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       });
       if (applied) {
         setComposerHighlightedItemId(null);
+      }
+      return;
+    }
+    if (item.type === "work-item") {
+      if (
+        trigger.kind === "work-item" &&
+        composerMenuItemsRef.current.some((candidate) => candidate.id === item.id)
+      ) {
+        void insertPlaneWorkItem(item, trigger, snapshot.value);
       }
       return;
     }
@@ -4177,7 +4241,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onPreviewFileIdChange={setPreviewFileId}
                   />
                 ) : null}
-                <ComposerContextActionsContext value={composerContextActions}>
+                <ComposerContextActionsContext
+                  value={{ ...composerContextActions, expandWorkItem: expandWorkItemStable }}
+                >
                   <ComposerPromptEditor
                     draftKey={composerDraftTargetKey}
                     answeringQuestion={activePendingProgress !== null}
@@ -4315,8 +4381,24 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     "hidden sm:flex",
                 )}
               >
-                {composerAttachButton && !dictationTakesFooter ? (
-                  <div className="me-2">{composerAttachButton}</div>
+                {(composerAttachButton || planeAvailable) && !dictationTakesFooter ? (
+                  <div className="me-2 flex items-center gap-1">
+                    {composerAttachButton}
+                    {planeAvailable ? (
+                      <Button
+                        type="button"
+                        variant="ghost-muted"
+                        size="icon-sm"
+                        aria-label={gt`Find Plane work items`}
+                        title={gt`Find Plane work items (?)`}
+                        onClick={() =>
+                          insertComposerText("?", "cursor", { ensureLeadingBoundary: true })
+                        }
+                      >
+                        <PlaneIcon className="size-4" />
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : null}
                 <div
                   data-chat-composer-actions="right"

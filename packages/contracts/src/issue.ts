@@ -67,6 +67,13 @@ export type IssueState = typeof IssueState.Type;
 export const IssueListState = Schema.Literals(["all", "open", "closed"]);
 export type IssueListState = typeof IssueListState.Type;
 
+export const IssueWorkflowState = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  name: TrimmedNonEmptyString,
+  scopeLabel: TrimmedNonEmptyString,
+});
+export type IssueWorkflowState = typeof IssueWorkflowState.Type;
+
 export const IssueInvolvement = Schema.Literals(["all", "assigned", "authored", "mentioned"]);
 export type IssueInvolvement = typeof IssueInvolvement.Type;
 
@@ -228,6 +235,8 @@ export const IssueCapabilities = Schema.Struct({
   events: Schema.Boolean,
   /** The tracker narrows a listing by free text itself. */
   search: Schema.Boolean,
+  /** The listing includes the tracker’s own workflow states. */
+  workflowStates: Schema.optionalKey(Schema.Boolean),
   /** Some issues keep internal notes apart from customer replies; see `commentAudiences`. */
   internalComments: Schema.optional(Schema.Boolean),
 });
@@ -307,6 +316,10 @@ export const ISSUE_LIST_MAX_EXCLUDED_PROJECTS = 1_000;
 
 export const IssueListInput = Schema.Struct({
   state: IssueListState,
+  workflowStateId: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(128))),
+  /** Let a listing of only native-workflow scopes default to all states. */
+  preferWorkflowStates: Schema.optionalKey(Schema.Boolean),
+  tracker: Schema.optionalKey(IssueTrackerKind),
   involvement: Schema.optional(IssueInvolvement),
   projectId: Schema.optional(ProjectId),
   /** Projects left out of the listing, as the issues page hides them. */
@@ -364,6 +377,7 @@ export const IssueListResult = Schema.Struct({
   errors: Schema.Array(IssueListProjectError),
   /** Where each scope carries on, sent straight back as `cursors`. Absent once a scope is done. */
   nextCursors: IssueListCursors,
+  workflowStates: Schema.optionalKey(Schema.Array(IssueWorkflowState)),
   /**
    * Every scope the listing covers, matched or not, with one project that reads it. A Linear team
    * bound in settings is named nowhere else. Absent from servers that predate it.

@@ -873,6 +873,9 @@ describe("IssueService with a standalone tracker", () => {
         ["web", "acme/web"],
       ]);
       listed.length = 0;
+      yield* bound.list({ state: "all", projectId: "web" as ProjectId, tracker: LINEAR });
+      expect(listed.sort()).toEqual(["linear linear.app ENG", "linear linear.app OPS"]);
+      listed.length = 0;
       yield* bound.list({ state: "open", excludeProjectIds: ["web" as ProjectId] });
       expect(listed).toEqual(["github github.com acme/api"]);
       // A reference picks the project's tracker by kind; both are the project's own, so writable.

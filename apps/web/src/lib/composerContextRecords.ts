@@ -102,6 +102,7 @@ export function reviewCommentContextLabel(
   comment: ReviewCommentPresentation,
   resolve?: MessageResolver,
 ): string {
+  if (comment.workItem !== undefined) return `?${comment.workItem.displayKey}`;
   const pullRequestNumber = pullRequestContextNumber(comment);
   if (isPullRequestSummaryContext(comment) && pullRequestNumber !== null) {
     return `#${pullRequestNumber}`;
@@ -452,6 +453,7 @@ export function reviewCommentContextRecord(
     diff: clampContextText(comment.diff, COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS),
     ...(comment.fenceLanguage !== undefined ? { fenceLanguage: comment.fenceLanguage } : {}),
     ...(comment.pullRequest !== undefined ? { pullRequest: comment.pullRequest } : {}),
+    ...(comment.workItem !== undefined ? { workItem: comment.workItem } : {}),
   };
 }
 
@@ -711,6 +713,7 @@ export function reviewCommentFromRecord(record: ReviewCommentContextRecord): Rev
     diff: record.diff,
     ...(record.fenceLanguage !== undefined ? { fenceLanguage: record.fenceLanguage } : {}),
     ...(record.pullRequest !== undefined ? { pullRequest: record.pullRequest } : {}),
+    ...(record.workItem !== undefined ? { workItem: record.workItem } : {}),
   };
 }
 

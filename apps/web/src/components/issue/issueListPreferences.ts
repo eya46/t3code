@@ -18,6 +18,7 @@ import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 export interface IssueListPreferences {
   readonly who: IssueInvolvement;
   readonly status: IssueListState;
+  readonly workflowStateId?: string | undefined;
   /** Projects left out of the list, so a project added later shows. */
   readonly hideProjects?: ReadonlyArray<readonly [EnvironmentId, ProjectId]> | undefined;
   readonly host?: string | undefined;
@@ -43,6 +44,7 @@ const bounded = (value: string) =>
 export const IssueListPreferencesSchema = Schema.Struct({
   who: IssueInvolvement,
   status: IssueListState,
+  workflowStateId: Schema.optional(Schema.String.check(Schema.isMaxLength(128))),
   hideProjects: Schema.optional(
     Schema.Array(Schema.Tuple([EnvironmentId, ProjectId])).check(
       Schema.isMaxLength(ISSUE_LIST_MAX_EXCLUDED_PROJECTS),
@@ -63,19 +65,11 @@ function storage(): PreferenceStorage | undefined {
 }
 
 /** Only list controls are remembered. The selected issue remains a URL and right-panel concern. */
-export function issueListPreferences(search: {
-  readonly who: IssueInvolvement;
-  readonly status: IssueListState;
-  readonly hideProjects?: ReadonlyArray<readonly [EnvironmentId, ProjectId]> | undefined;
-  readonly host?: string | undefined;
-  readonly q?: string | undefined;
-  readonly label?: ReadonlyArray<string> | undefined;
-  readonly assignee?: string | undefined;
-  readonly order?: "created" | undefined;
-}): IssueListPreferences {
+export function issueListPreferences(search: IssueListPreferences): IssueListPreferences {
   return {
     who: search.who,
     status: search.status,
+    ...(search.workflowStateId ? { workflowStateId: search.workflowStateId.slice(0, 128) } : {}),
     ...(search.hideProjects?.length
       ? { hideProjects: search.hideProjects.slice(0, ISSUE_LIST_MAX_EXCLUDED_PROJECTS) }
       : {}),

@@ -102,6 +102,26 @@ describe("detectComposerTrigger", () => {
     });
   });
 
+  it.each(["", "NP-42", "南平 登录", "add export button"])(
+    "keeps Plane search active for %j",
+    (query) => {
+      const text = `Check ?${query}`;
+      expect(detectComposerTrigger(text, text.length)).toEqual({
+        kind: "work-item",
+        query,
+        rangeStart: 6,
+        rangeEnd: text.length,
+      });
+    },
+  );
+
+  it.each(["Why?", "Why? Answer", "https://example.com/?q=test", "? next sentence"])(
+    "ignores ordinary question marks in %j",
+    (text) => {
+      expect(detectComposerTrigger(text, text.length)).toBeNull();
+    },
+  );
+
   it("keeps pull-request search active for titles with combining marks", () => {
     expect(detectComposerTrigger("#cafe\u0301", 6)).toEqual({
       kind: "pull-request",

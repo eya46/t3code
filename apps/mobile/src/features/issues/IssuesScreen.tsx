@@ -11,6 +11,7 @@ import {
   type HeldIssuePage,
 } from "@t3tools/client-runtime/issue-list";
 import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
+import { issueWorkflowOptions } from "@t3tools/client-runtime/issue-presentation";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type {
   EnvironmentId,
@@ -139,6 +140,7 @@ export function IssuesScreen(
   const debouncedQuery = useDebouncedValue(issueSearchQuery(tab.query), 300);
   const query = tab.searchMode === "resting" ? "" : debouncedQuery;
   const [state, setState] = useState<IssueListState>("open");
+  const [workflowStateId, setWorkflowStateId] = useState<string>();
   const [involvement, setInvolvement] = useState<IssueInvolvement>("all");
   const navigation = useNavigation();
   const [{ labels, assignee }, setFilters] = useAtom(issueListFiltersAtom);
@@ -147,6 +149,8 @@ export function IssuesScreen(
   const listInput: IssueListInput = {
     ...DEFAULT_ISSUE_LIST_INPUT,
     state,
+    preferWorkflowStates: true,
+    ...(workflowStateId === undefined ? {} : { workflowStateId }),
     involvement,
     ...(query ? { query } : {}),
     ...(labels.length > 0 ? { labels } : {}),
@@ -256,8 +260,26 @@ export function IssuesScreen(
   const scrollToTop = () =>
     void listRef.current?.scrollToOffset({ offset: -contentTopInset, animated: false });
 
+  const workflow = issueWorkflowOptions([...held.values()].map((page) => page.answer));
+  const selectedState = workflowStateId ?? (workflow.nativeOnly ? "all" : state);
+  const stateActions = [
+    ...choices(STATES, state, messages).filter(
+      (option) => !workflow.nativeOnly || option.id === "all",
+    ),
+    ...workflow.states.map(({ value, label }) => ({ id: value, title: label })),
+  ].map((option) => ({
+    ...option,
+    state: option.id === selectedState ? ("on" as const) : ("off" as const),
+  }));
+  const chooseState = (value: string) => {
+    if (value === "open" || value === "closed" || value === "all") {
+      setState(value);
+      setWorkflowStateId(undefined);
+    } else setWorkflowStateId(value);
+  };
+  const stateActive = selectedState !== (workflow.nativeOnly ? "all" : "open");
   const customized =
-    state !== "open" ||
+    stateActive ||
     involvement !== "all" ||
     sort !== "updated" ||
     labels.length > 0 ||
@@ -270,7 +292,7 @@ export function IssuesScreen(
             {
               id: "state",
               title: gt({ context: "issue state filter" })`State`,
-              subactions: choices(STATES, state, messages, "state"),
+              subactions: stateActions.map((option) => ({ ...option, id: `state:${option.id}` })),
             },
             {
               id: "involvement",
@@ -301,13 +323,13 @@ export function IssuesScreen(
           ],
           onSelect: (id) => {
             const [field, value] = id.split(":");
-            if (field === "state") setState(value as IssueListState);
+            if (field === "state" && value !== undefined) chooseState(value);
             if (field === "involvement") setInvolvement(value as IssueInvolvement);
             if (field === "sort") setSort(value as IssueListSort);
             if (field === "labels" || field === "assignee")
               navigation.navigate("IssueFilterSearch", { kind: field, scopes: filterScopes });
             if (field === "reset") {
-              setState("open");
+              chooseState("open");
               setInvolvement("all");
               setSort("updated");
               setFilters({ labels: [], assignee: null });
@@ -387,6 +409,7 @@ export function IssuesScreen(
                 scope={{
                   query: tab.searchMode === "resting" ? "" : tab.query,
                   state,
+                  ...(workflowStateId === undefined ? {} : { workflowStateId }),
                   involvement,
                   sort,
                   labels,
@@ -394,6 +417,7 @@ export function IssuesScreen(
                 }}
                 onApply={(view) => {
                   setState(view.state);
+                  setWorkflowStateId(view.workflowStateId);
                   setInvolvement(view.involvement);
                   setSort(view.sort);
                   setFilters({ labels: view.labels, assignee: view.assignee });
@@ -408,12 +432,15 @@ export function IssuesScreen(
                 }}
               />
               <ListFilterMenu
-                label={messages(STATES[state])}
-                active={state !== "open"}
+                label={
+                  stateActions.find((option) => option.id === selectedState)?.title ??
+                  messages(STATES.all)
+                }
+                active={stateActive}
                 accessibilityLabel={gt`Filter by state`}
-                actions={choices(STATES, state, messages)}
+                actions={stateActions}
                 onSelect={(id) => {
-                  setState(id as IssueListState);
+                  chooseState(id);
                   scrollToTop();
                 }}
               />

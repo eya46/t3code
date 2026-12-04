@@ -33,6 +33,7 @@ import {
   type IssueReactionInput,
   type IssueRef,
   type IssueScopeRef,
+  type IssueWorkflowState,
   type IssueSetStateInput,
   type IssueTemplateList,
   type IssueTrackerSummary,
@@ -456,6 +457,7 @@ const make = Effect.gen(function* () {
     const scopes = new Map<string, SupportedProject>();
     for (const project of supported) {
       if (host !== undefined && project.host !== host) continue;
+      if (input.tracker !== undefined && project.tracker !== input.tracker) continue;
       const key = listCursorKey(project);
       if (!scopes.has(key)) scopes.set(key, project);
     }
@@ -463,6 +465,14 @@ const make = Effect.gen(function* () {
     const viewers = new Map<string, string>();
     const trackers = new Map<string, IssueTrackerSummary>();
     const entries: IssueListEntry[] = [];
+    const workflowStates = new Map<string, IssueWorkflowState>();
+    const nativeWorkflowOnly =
+      scopes.size > 0 &&
+      [...scopes.values()].every((project) => project.api.capabilities.workflowStates);
+    const state =
+      input.workflowStateId !== undefined || (input.preferWorkflowStates && nativeWorkflowOnly)
+        ? "all"
+        : input.state;
     const errors: IssueListProjectError[] = [];
     const nextCursors: Record<string, string> = {};
 
@@ -483,7 +493,7 @@ const make = Effect.gen(function* () {
 
     // Every project counts once, including worktrees of a scope read once below and forks.
     const counted = new Set<string>();
-    for (const project of supported) {
+    for (const project of input.tracker === undefined ? supported : scopes.values()) {
       const countKey = `${project.host} ${project.project.id}`;
       if (counted.has(countKey)) continue;
       counted.add(countKey);
@@ -523,6 +533,8 @@ const make = Effect.gen(function* () {
           const key = listCursorKey(project);
           // A continuation names the scopes it wants; one not named has nothing to add.
           if (continuing !== undefined && continuing[key] === undefined) return;
+          if (input.workflowStateId !== undefined && !project.api.capabilities.workflowStates)
+            return;
           const cursor = continuing?.[key];
           const filter: Effect.Effect<IssueInvolvementFilter, IssueTrackerError> =
             involvement === "all"
@@ -537,7 +549,8 @@ const make = Effect.gen(function* () {
                 cwd: project.project.workspaceRoot,
                 host: project.host,
                 scope: project.scope,
-                state: input.state,
+                state,
+                workflowStateId: input.workflowStateId,
                 limit,
                 query: input.query,
                 labels: input.labels,
@@ -566,6 +579,8 @@ const make = Effect.gen(function* () {
             return;
           }
           usable.add(project.host);
+          for (const option of page.success.workflowStates ?? [])
+            workflowStates.set(option.id, option);
           for (const item of page.success.items) {
             entries.push({
               ...item,
@@ -588,6 +603,7 @@ const make = Effect.gen(function* () {
       trackers.set(host, { ...existing, configured: false, detail: details[0] ?? null });
     }
     for (const [host, { tracker, projectIds }] of unimplemented) {
+      if (input.tracker !== undefined && tracker !== input.tracker) continue;
       trackers.set(host, {
         tracker,
         host,
@@ -614,6 +630,13 @@ const make = Effect.gen(function* () {
       entries,
       errors,
       nextCursors,
+      ...(workflowStates.size === 0
+        ? {}
+        : {
+            workflowStates: [...workflowStates.values()].sort((a, b) =>
+              a.scopeLabel.localeCompare(b.scopeLabel),
+            ),
+          }),
       scopes: [...scopes.values()].map((project) => ({
         projectId: project.project.id,
         tracker: project.tracker,

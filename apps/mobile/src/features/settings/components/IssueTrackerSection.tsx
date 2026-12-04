@@ -29,6 +29,8 @@ import { Button } from "../../../components/ui/Button";
 import { Menu } from "../../../components/ui/Menu";
 import { SecretTextInput } from "../../../components/ui/SecretTextInput";
 import { useProjects } from "../../../state/entities";
+import { useAtomValue } from "@effect/atom-react";
+import { PlaneIcon } from "../../issues/PlaneIcon";
 import { issueTrackerEnvironment } from "../../../state/issueTrackers";
 import { useEnvironmentQuery } from "../../../state/query";
 import { useAtomCommand } from "../../../state/use-atom-command";
@@ -133,6 +135,7 @@ function EnvironmentTrackers(props: {
 
 export function IssueTrackerMark(props: { readonly tracker: string }) {
   const mark = TRACKER_MARKS[props.tracker];
+  if (props.tracker === "plane") return <PlaneIcon size={ICON_SIZE} />;
   return mark ? (
     <ThemedSvg
       width={ICON_SIZE}
@@ -263,11 +266,56 @@ export function IssueTrackerCredentialForm(props: {
   );
 }
 
-/** One row per project of the environment: which of the tracker's scopes it reads, if any. */
+export function ProjectPlaneSection({
+  project,
+}: {
+  readonly project: {
+    readonly environmentId: EnvironmentId;
+    readonly id: ProjectId;
+    readonly title: string;
+  };
+}) {
+  const gt = useGT();
+  const { environmentId } = project;
+  const query = useEnvironmentQuery(
+    issueTrackerEnvironment.connections({ environmentId, input: {} }),
+  );
+  const canBind = useAtomValue(issueTrackerEnvironment.bindProject.permissionAtom(environmentId));
+  const trackers = [...(query.data?.trackers ?? []), ...(query.data?.accounts ?? [])].filter(
+    (tracker) => tracker.tracker === "plane",
+  );
+  if (trackers.length === 0) return null;
+  const usable = trackers.filter((tracker) => tracker.connected && tracker.account !== null);
+  return (
+    <SettingsSection
+      title={gt`Plane work items`}
+      footer={
+        usable.length > 0
+          ? gt`Choose the Plane projects to search from this T3 Code project.`
+          : gt`Connect Plane in Settings → Issue trackers first.`
+      }
+    >
+      {usable.map((tracker) => (
+        <IssueTrackerProjectRows
+          key={tracker.accountId ?? "default"}
+          project={project}
+          environmentId={environmentId}
+          tracker={tracker}
+          bindings={issueTrackerBindings(query.data)}
+          refreshing={query.isPending}
+          refreshFailed={query.error !== null}
+          disabled={!canBind}
+        />
+      ))}
+    </SettingsSection>
+  );
+}
+
 export function IssueTrackerProjectRows(props: {
   readonly environmentId: EnvironmentId;
   readonly tracker: IssueTrackerConnection;
   readonly bindings: IssueTrackerConnectionList["bindings"];
+  readonly project?: { readonly id: ProjectId; readonly title: string };
   readonly refreshing: boolean;
   readonly refreshFailed: boolean;
   readonly disabled: boolean;
@@ -277,7 +325,10 @@ export function IssueTrackerProjectRows(props: {
   const bind = useAtomCommand(issueTrackerEnvironment.bindProject, {
     label: `bind project to ${tracker.displayName}`,
   });
-  const projects = useProjects().filter((project) => project.environmentId === environmentId);
+  const allProjects = useProjects();
+  const projects = props.project
+    ? [props.project]
+    : allProjects.filter((project) => project.environmentId === environmentId);
   const [picks, setPicks] = useState<Partial<Record<ProjectId, ReadonlyArray<string>>>>({});
   const [saving, setSaving] = useState(false);
   const held = Object.values(picks).some((scopes) => scopes !== undefined);
@@ -334,7 +385,9 @@ export function IssueTrackerProjectRows(props: {
       >
         <SettingsRow
           icon="folder"
-          label={project.title}
+          label={
+            tracker.tracker === "plane" ? (tracker.workspace ?? tracker.displayName) : project.title
+          }
           valuePosition="trailing"
           value={
             value.length === 0

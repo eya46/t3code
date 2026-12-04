@@ -20804,5 +20804,17 @@
   "b8a476b047eed214": "高",
   "1385dbf1d12edecf": "中",
   "864a3c4e018e6a72": "低",
-  "50c8d16fe223e3a2": "无优先级"
+  "50c8d16fe223e3a2": "无优先级",
+  "17ad198145c5bc58": ["已连接为 ", ["account"], " · 请在 T3 Code 的项目设置中绑定 Plane 项目。"],
+  "aabc4ebdc95e13bd": "Plane 需求",
+  "78ea2c94609f4f3d": "展开到草稿",
+  "9e72dfd850a50ca1": "查找 Plane 需求",
+  "6cbfb20608f843f7": "查找 Plane 需求（?）",
+  "3f7b2d51435aa218": "Plane 需求",
+  "00abba6d891f3af3": "正在搜索 Plane…",
+  "a6e366b9bd07bbe0": "未能读取 Plane 需求。",
+  "77744d4dbd2feb93": "请先在该 T3 Code 项目的设置中绑定 Plane 项目。",
+  "b108144130190d13": "没有匹配的 Plane 需求。",
+  "12abf9dd31d31a55": "选择此 T3 Code 项目可以搜索的 Plane 项目。",
+  "2b65c340e6e16ffa": "请先在「设置 → 需求跟踪器」中连接 Plane。"
 }

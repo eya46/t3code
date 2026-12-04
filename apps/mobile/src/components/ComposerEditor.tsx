@@ -344,6 +344,21 @@ export function ComposerEditor({
           attachments={draft.attachments}
           onClose={() => setSelected(null)}
           onRemove={removeSelected}
+          onExpandWorkItem={
+            !props.readOnly &&
+            record?.kind === "review-comment" &&
+            "workItem" in record &&
+            record.workItem !== undefined
+              ? () => {
+                  const text = draftKey ? getComposerDraftSnapshot(draftKey).text : props.value;
+                  if (text.slice(selected.start, selected.end) !== selected.source) return;
+                  changeText(
+                    `${text.slice(0, selected.start)}\n\n${record.text}\n\n${text.slice(selected.end)}`,
+                  );
+                  setSelected(null);
+                }
+              : undefined
+          }
         />
       ) : null}
     </>

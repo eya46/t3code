@@ -640,6 +640,7 @@ export function installFakeEnvironment(
     readonly providers?: ReadonlyArray<unknown>;
     readonly settings?: Record<string, unknown>;
     readonly holdConfig?: boolean;
+    readonly supportsIssues?: boolean;
   },
 ): Disposable {
   threads = fixtures;
@@ -647,7 +648,7 @@ export function installFakeEnvironment(
   baseServerConfig = {
     ...makeServerConfig(
       options?.providers ?? [CODEX_PROVIDER],
-      fixtures.some((thread) => (thread.issues?.length ?? 0) > 0),
+      options?.supportsIssues ?? fixtures.some((thread) => (thread.issues?.length ?? 0) > 0),
       options?.settings,
     ),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,

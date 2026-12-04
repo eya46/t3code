@@ -1,6 +1,6 @@
 import { parseMarkdownFileLink } from "./markdownLinks.ts";
 
-export type ComposerTriggerKind = "path" | "pull-request" | "slash-command" | "skill";
+export type ComposerTriggerKind = "path" | "pull-request" | "work-item" | "slash-command" | "skill";
 export type ComposerSlashCommand = "model" | "plan" | "default";
 
 export interface ComposerTrigger {
@@ -106,6 +106,15 @@ export function detectComposerPullRequestTrigger(token: string, cursor: number) 
   };
 }
 
+export function detectComposerWorkItemTrigger(text: string, cursor: number) {
+  const start = text.lastIndexOf("?", cursor - 1);
+  if (start < 0 || start >= cursor || cursor - start > 201) return null;
+  if (start > 0 && !/[\s\p{Ps}]/u.test(text[start - 1]!)) return null;
+  const query = text.slice(start + 1, cursor);
+  if (query && !/^[\p{L}\p{N}][\p{L}\p{M}\p{N}_\- .'’]*$/u.test(query)) return null;
+  return { kind: "work-item" as const, query, rangeStart: start, rangeEnd: cursor };
+}
+
 export function detectComposerTrigger(
   text: string,
   cursorInput: number,
@@ -142,7 +151,7 @@ export function detectComposerTrigger(
     };
   }
   if (!token.startsWith("@")) {
-    return null;
+    return detectComposerWorkItemTrigger(text, cursor);
   }
 
   return {

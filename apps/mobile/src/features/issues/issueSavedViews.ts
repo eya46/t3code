@@ -7,6 +7,7 @@ export function issueViewMatches(view: IssueSavedViewScope, scope: IssueSavedVie
     JSON.stringify([
       value.query.trim(),
       value.state,
+      value.workflowStateId ?? null,
       value.involvement,
       value.sort,
       [...value.labels].sort(),

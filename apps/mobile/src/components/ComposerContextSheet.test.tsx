@@ -41,6 +41,9 @@ vi.mock("./ui/VideoPreviewModal", () => ({ VideoPreviewModal: () => null }));
 vi.mock("./ComposerContextAttachment", () => ({ ComposerContextAttachment: () => null }));
 vi.mock("../native/useOpenPullRequest", () => ({ useOpenPullRequest: () => vi.fn() }));
 vi.mock("../features/files/SourceFileSurface", () => ({ SourceFileSurface: () => null }));
+vi.mock("../features/pull-requests/PullRequestMarkdown", () => ({
+  PullRequestMarkdown: () => null,
+}));
 vi.mock("../features/review/ReviewCommentCard", () => ({
   ReviewCommentCard: () => null,
   useReviewCommentColors: () => ({}),

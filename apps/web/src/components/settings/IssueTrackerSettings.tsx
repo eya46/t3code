@@ -23,8 +23,10 @@ import type {
 import { useEnvironmentQuery } from "../../state/query";
 import { issueTrackerEnvironment } from "../../state/issueTrackers";
 import { useProjects, useServerConfigs } from "../../state/entities";
+import type { SidebarProjectGroupMember } from "../../sidebarProjectGrouping";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { JiraIcon, LinearIcon } from "../Icons";
+import { PlaneIcon } from "../issue/PlaneIcon";
 import { cn } from "~/lib/utils";
 
 import { Badge } from "../ui/badge";
@@ -44,6 +46,7 @@ type TrackerIcon = ElementType<{ className?: string }>;
 const TRACKER_ICONS: Partial<Record<string, TrackerIcon>> = {
   jira: JiraIcon,
   linear: LinearIcon,
+  plane: PlaneIcon,
 };
 
 /**
@@ -129,6 +132,7 @@ function TrackerRow({
   const gt = useGT();
   const messages = useMessages();
   const Icon = TRACKER_ICONS[tracker.tracker];
+  const projects = useProjects();
   const canEdit = useAtomValue(issueTrackerEnvironment.connect.permissionAtom(environmentId));
   const connect = useAtomCommand(issueTrackerEnvironment.connect, {
     label: `connect ${tracker.displayName}`,
@@ -289,8 +293,9 @@ function TrackerRow({
                   </div>
                 }
               />
-              {usable ? (
+              {usable && tracker.tracker !== "plane" ? (
                 <ProjectBindings
+                  projects={projects.filter((project) => project.environmentId === environmentId)}
                   environmentId={environmentId}
                   tracker={tracker}
                   bindings={bindings}
@@ -313,14 +318,70 @@ function TrackerRow({
   );
 }
 
-/** One picker per project of this environment: which of the tracker's scopes it reads, if any. */
+export function ProjectPlaneSettings({
+  members,
+}: {
+  members: ReadonlyArray<SidebarProjectGroupMember>;
+}) {
+  return (
+    <>
+      {members.map((project) => (
+        <ProjectPlaneBinding key={`${project.environmentId}:${project.id}`} project={project} />
+      ))}
+    </>
+  );
+}
+
+function ProjectPlaneBinding({ project }: { project: SidebarProjectGroupMember }) {
+  const gt = useGT();
+  const { environmentId } = project;
+  const query = useEnvironmentQuery(
+    issueTrackerEnvironment.connections({ environmentId, input: {} }),
+  );
+  const trackers = [...(query.data?.trackers ?? []), ...(query.data?.accounts ?? [])].filter(
+    (tracker) => tracker.tracker === "plane",
+  );
+  if (trackers.length === 0) return null;
+  const usable = trackers.filter((tracker) => tracker.connected && tracker.account !== null);
+  return (
+    <SettingsSection title={gt`Plane work items`}>
+      <SettingsRow
+        title={
+          <span className="inline-flex items-center gap-2">
+            <PlaneIcon className="size-4" />
+            {project.environmentLabel ?? project.title}
+          </span>
+        }
+        description={
+          usable.length > 0
+            ? gt`Choose the Plane projects to search from this T3 Code project.`
+            : gt`Connect Plane in Settings → Issue trackers first.`
+        }
+      />
+      {usable.map((tracker) => (
+        <ProjectBindings
+          key={tracker.accountId ?? "default"}
+          projects={[project]}
+          environmentId={environmentId}
+          tracker={tracker}
+          bindings={issueTrackerBindings(query.data)}
+          refreshing={query.isPending}
+          refreshFailed={query.error !== null}
+        />
+      ))}
+    </SettingsSection>
+  );
+}
+
 function ProjectBindings({
+  projects,
   environmentId,
   tracker,
   bindings,
   refreshing,
   refreshFailed,
 }: {
+  readonly projects: ReadonlyArray<{ readonly id: ProjectId; readonly title: string }>;
   readonly environmentId: EnvironmentId;
   readonly tracker: IssueTrackerConnection;
   readonly bindings: IssueTrackerConnectionList["bindings"];
@@ -328,7 +389,7 @@ function ProjectBindings({
   readonly refreshFailed: boolean;
 }) {
   const gt = useGT();
-  const projects = useProjects().filter((project) => project.environmentId === environmentId);
+  const canBind = useAtomValue(issueTrackerEnvironment.bindProject.permissionAtom(environmentId));
   const bind = useAtomCommand(issueTrackerEnvironment.bindProject, {
     label: `bind project to ${tracker.displayName}`,
   });
@@ -360,10 +421,12 @@ function ProjectBindings({
 
   return (
     <>
-      <SettingsRow
-        title={gt`Projects`}
-        description={gt`Pick one or more ${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }}s for each project. Their issues list beside the repository's own, and agents file new issues in the first one unless asked for another.`}
-      />
+      {tracker.tracker === "plane" ? null : (
+        <SettingsRow
+          title={gt`Projects`}
+          description={gt`Pick one or more ${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }}s for each project. Their issues list beside the repository's own, and agents file new issues in the first one unless asked for another.`}
+        />
+      )}
       {projects.map((project) => {
         // A project bound to another tracker or account keeps that binding; this picker shows it unbound.
         const value = bound(project.id);
@@ -371,12 +434,16 @@ function ProjectBindings({
         return (
           <SettingsRow
             key={project.id}
-            title={project.title}
+            title={
+              tracker.tracker === "plane"
+                ? (tracker.workspace ?? tracker.displayName)
+                : project.title
+            }
             control={
               <Select
                 multiple
                 value={[...value]}
-                disabled={busy}
+                disabled={busy || !canBind}
                 onValueChange={(next) => void change(project.id, next)}
               >
                 <SelectTrigger

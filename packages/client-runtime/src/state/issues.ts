@@ -367,6 +367,15 @@ export function createIssueEnvironmentAtoms<R, E>(
       },
     }),
     detail,
+    readDetail: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:issues:read-detail",
+      tag: WS_METHODS.issuesDetail,
+      scheduler: commandScheduler,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
+      },
+    }),
     /** Marks a detail atom so its next read skips the server's shared copy of the issue. */
     oweDetailRefresh: owe,
     /** Older comments past the cursor the detail handed over; the panel prepends what arrives. */

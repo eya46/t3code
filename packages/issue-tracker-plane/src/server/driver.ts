@@ -36,8 +36,11 @@ const CAPABILITIES: IssueCapabilities = {
   linkedPullRequests: false,
   events: false,
   search: true,
+  workflowStates: true,
 };
 const EXPAND = "state,assignees,labels,created_by";
+const SUMMARY_FIELDS =
+  "id,sequence_id,name,state,priority,created_at,updated_at,completed_at,created_by,assignees,labels";
 const priority = (value: unknown): IssueDetail["priority"] => {
   switch (value) {
     case "urgent":
@@ -67,6 +70,10 @@ function actor(value: unknown): IssueActor | null {
     : null;
 }
 
+function stateId(item: Row) {
+  return string(item["state"]) || string(row(item["state"])["id"]);
+}
+
 function issueSummary(
   item: Row,
   identifier: string,
@@ -86,7 +93,7 @@ function issueSummary(
     updatedAt === null
   )
     return null;
-  const workflow = states?.get(string(item["state"])) ?? row(item["state"]);
+  const workflow = states?.get(stateId(item)) ?? row(item["state"]);
   const group = string(workflow["group"]);
   const closedAt = iso(item["completed_at"]);
   const state: IssueState =
@@ -185,7 +192,10 @@ export const make = Effect.gen(function* () {
         cursor,
         per_page: "100",
       });
-      for (const state of result.rows) states.set(string(state["id"]), state);
+      for (const state of result.rows) {
+        const id = string(state["id"]);
+        if (planeId(id)) states.set(id, state);
+      }
       if (result.next === null) break;
       cursor = result.next;
     }
@@ -256,6 +266,95 @@ export const make = Effect.gen(function* () {
       .slice(0, 100);
   });
 
+  const searchItems = Effect.fn("PlaneIssueTracker.searchItems")(function* (
+    conn: Connection,
+    scope: string,
+    code: string,
+    search: string,
+    limit: number,
+  ) {
+    const prefix = `${code}-`;
+    const prefixed = search.toLowerCase().startsWith(prefix.toLowerCase());
+    if (!prefixed && /^[a-z][a-z0-9]*-\d+$/iu.test(search)) return [];
+    const term = prefixed ? search.slice(prefix.length).trim() || code : search;
+    if (prefixed && /^\d+$/u.test(term)) {
+      const identifier = `${code}-${term}`;
+      const fields = { expand: EXPAND, fields: SUMMARY_FIELDS };
+      const detail = yield* api.get(conn, "searchIssues", ["work-items", identifier], fields).pipe(
+        Effect.catchIf(
+          (failure) => failure.reason === "not-found",
+          () => api.get(conn, "searchIssues", ["issues", identifier], fields),
+        ),
+        Effect.catchIf(
+          (failure) => failure.reason === "not-found",
+          () => Effect.succeed(null),
+        ),
+      );
+      return detail === null ? [] : [row(detail)];
+    }
+    const params = { search: term, project_id: scope, limit: String(Math.min(limit, 30)) };
+    const response = yield* api.get(conn, "searchIssues", ["work-items", "search"], params).pipe(
+      Effect.catchIf(
+        (failure) => failure.reason === "not-found",
+        () => api.get(conn, "searchIssues", ["issues", "search"], params),
+      ),
+    );
+    const ids = new Set(
+      rows(row(response)["issues"]).flatMap((item) => {
+        const id = string(item["id"]);
+        return planeId(id) && string(item["project_id"]) === scope ? [id] : [];
+      }),
+    );
+    return yield* Effect.forEach(
+      [...ids].slice(0, Math.min(limit, 30)),
+      (id) =>
+        api
+          .get(conn, "searchIssues", issuePath(scope, id), {
+            expand: EXPAND,
+            fields: SUMMARY_FIELDS,
+          })
+          .pipe(
+            Effect.map(row),
+            Effect.catchIf(
+              (failure) => failure.reason === "not-found",
+              () => Effect.succeed(row(null)),
+            ),
+          ),
+      { concurrency: 4 },
+    );
+  });
+  const attachments = Effect.fn("PlaneIssueTracker.attachments")(function* (
+    conn: Connection,
+    scope: string,
+    key: string,
+  ) {
+    const response = yield* api
+      .get(conn, "getAttachments", [...issuePath(scope, key), "attachments"])
+      .pipe(
+        Effect.catchIf(
+          (failure) => failure.reason === "not-found",
+          () =>
+            api.get(conn, "getAttachments", [
+              ...projectPath(scope),
+              "issues",
+              key,
+              "issue-attachments",
+            ]),
+        ),
+      );
+    return rows(Array.isArray(response) ? response : row(response)["results"])
+      .slice(0, 100)
+      .flatMap((asset) => {
+        const id = string(asset["id"]);
+        if (!planeId(id)) return [];
+        const name = string(row(asset["attributes"])["name"]) || string(asset["name"]) || id;
+        const label = name.replace(/\s+/gu, " ").replace(/[\\`*_[\]<>]/gu, "\\$&");
+        // Use Plane’s session-checked route, not a presigned storage URL in a saved draft.
+        const url = `${conn.origin}/api/assets/v2/workspaces/${conn.slug}/projects/${scope}/issues/${key}/attachments/${id}/`;
+        return [`- [${label}](<${url}>)`];
+      });
+  });
+
   const tracker: StandaloneIssueTrackerApi = {
     kind: PLANE_KIND,
     standalone,
@@ -295,29 +394,34 @@ export const make = Effect.gen(function* () {
     }),
     listIssues: Effect.fn("PlaneIssueTracker.listIssues")(function* (input) {
       const conn = yield* api.connection();
-      const code = yield* identifier(conn, input.scope);
-      const search = input.query?.trim().toLowerCase();
+      if (!planeId(input.scope))
+        return yield* error("listIssues", "not-found", "Invalid Plane project ID.");
+      const [code, states] = yield* Effect.all(
+        [identifier(conn, input.scope), readStates(conn, input.scope)],
+        { concurrency: 2 },
+      );
+      const workflowStates = [...states].flatMap(([id, state]) => {
+        const name = string(state["name"]);
+        return name ? [{ id, name, scopeLabel: code }] : [];
+      });
+      if (input.workflowStateId !== undefined && !states.has(input.workflowStateId))
+        return { items: [], nextCursor: null, workflowStates };
+      const search = input.query?.trim();
       const limit = Math.max(1, Math.min(input.limit, 100));
       let cursor = input.cursor;
-      let states: ReadonlyMap<string, Row> | undefined;
       for (let i = 0; i < 4; i++) {
-        const page = yield* api.page(
-          conn,
-          "listIssues",
-          [...projectPath(input.scope), "work-items"],
-          {
-            cursor,
-            per_page: String(limit),
-            expand: EXPAND,
-            order_by: input.sort === "updated" ? "-updated_at" : "-created_at",
-            fields:
-              "id,sequence_id,name,state,priority,created_at,updated_at,completed_at,created_by,assignees,labels",
-          },
-        );
-        if (states === undefined && page.rows.some((item) => planeId(string(item["state"])))) {
-          states = yield* readStates(conn, input.scope);
-        }
+        const page = search
+          ? { rows: yield* searchItems(conn, input.scope, code, search, limit), next: null }
+          : yield* api.page(conn, "listIssues", [...projectPath(input.scope), "work-items"], {
+              cursor,
+              per_page: String(limit),
+              expand: EXPAND,
+              order_by: input.sort === "updated" ? "-updated_at" : "-created_at",
+              fields: SUMMARY_FIELDS,
+            });
         const items = page.rows.flatMap((item) => {
+          if (input.workflowStateId !== undefined && stateId(item) !== input.workflowStateId)
+            return [];
           const summary = issueSummary(
             item,
             code,
@@ -337,26 +441,25 @@ export const make = Effect.gen(function* () {
             return [];
           if (input.labels?.some((name) => !summary.labels.some((label) => label.name === name)))
             return [];
-          if (search && !`${summary.displayKey} ${summary.title}`.toLowerCase().includes(search))
-            return [];
           return [summary];
         });
         if (items.length > 0 || page.next === null || i === 3)
-          return { items, nextCursor: page.next };
+          return { items, nextCursor: page.next, workflowStates };
         cursor = page.next;
       }
-      return { items: [], nextCursor: null };
+      return { items: [], nextCursor: null, workflowStates };
     }),
     getIssue: Effect.fn("PlaneIssueTracker.getIssue")(function* ({ scope, key }) {
       if (!planeId(scope) || !planeId(key))
         return yield* error("getIssue", "not-found", "Invalid Plane issue reference.");
       const conn = yield* api.connection();
-      const [code, data, discussion, related] = yield* Effect.all(
+      const [code, data, discussion, related, files] = yield* Effect.all(
         [
           identifier(conn, scope),
           api.get(conn, "getIssue", issuePath(scope, key), { expand: EXPAND }),
           comments(conn, scope, key).pipe(Effect.option),
           relations(conn, scope, key).pipe(Effect.option),
+          attachments(conn, scope, key).pipe(Effect.option),
         ],
         { concurrency: "unbounded" },
       );
@@ -380,12 +483,17 @@ export const make = Effect.gen(function* () {
       );
       const links = Option.getOrElse(related, () => []);
       const conversation = Option.getOrUndefined(discussion);
+      const attachmentSection = Option.match(files, {
+        onNone: () => "Attachments could not be loaded; see Plane.",
+        onSome: (links) => (links.length ? `## Attachments\n\n${links.join("\n")}` : ""),
+      });
       return {
         ...summary,
         commentCount: Math.max(summary.commentCount, conversation?.comments.length ?? 0),
         body: [
           body,
           criteria ? `## Acceptance criteria\n\n${criteria}` : "",
+          attachmentSection,
           links.length ? `## Related work items\n\n${links.join("\n")}` : "",
         ]
           .filter(Boolean)
