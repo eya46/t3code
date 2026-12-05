@@ -96,8 +96,14 @@ it("searches the bound Plane project and expands a picked reference into the dra
       errors: [],
       nextCursors: {},
       entries:
-        input.projectId === projectId && input.tracker === tracker && input.query === "NP-42"
-          ? [issue]
+        input.projectId === projectId && input.tracker === tracker
+          ? input.query === "NP-42"
+            ? [issue]
+            : ["NP-159", "NP-20", "NP-158"].map((displayKey) => ({
+                ...issue,
+                key: displayKey,
+                displayKey,
+              }))
           : [],
     }),
   );
@@ -138,6 +144,17 @@ it("searches the bound Plane project and expands a picked reference into the dra
   await userEvent.click(editor);
   await insertText("Check this");
   await userEvent.click(page.getByRole("button", { name: "Find Plane work items" }));
+  await expect.element(page.getByRole("option", { name: /\?NP-158/u })).toBeVisible();
+  expect(
+    page
+      .getByRole("option")
+      .all()
+      .map((option) => option.element().textContent),
+  ).toEqual([
+    expect.stringContaining("?NP-159"),
+    expect.stringContaining("?NP-158"),
+    expect.stringContaining("?NP-20"),
+  ]);
   await insertText("NP-42");
   await userEvent.click(page.getByRole("option", { name: /\?NP-42.*Export a workbook/u }));
   const chip = editor.getByRole("button", { name: /Plane work item, \?NP-42/u });
