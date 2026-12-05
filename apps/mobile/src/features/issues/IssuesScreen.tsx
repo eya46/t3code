@@ -13,7 +13,10 @@ import {
   type HeldIssuePage,
 } from "@t3tools/client-runtime/issue-list";
 import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
-import { issueWorkflowOptions } from "@t3tools/client-runtime/issue-presentation";
+import {
+  issueMentionsFilterAvailable,
+  issueWorkflowOptions,
+} from "@t3tools/client-runtime/issue-presentation";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type {
   EnvironmentId,
@@ -299,7 +302,12 @@ export function IssuesScreen(
   const scrollToTop = () =>
     void listRef.current?.scrollToOffset({ offset: -contentTopInset, animated: false });
 
-  const workflow = issueWorkflowOptions([...held.values()].map((page) => page.answer));
+  const answers = [...held.values()].map((page) => page.answer);
+  const workflow = issueWorkflowOptions(answers);
+  const offerMentions = issueMentionsFilterAvailable(answers);
+  const involvementActions = choices(INVOLVEMENT, involvement, messages).filter(
+    (action) => action.id !== "mentioned" || offerMentions || involvement === "mentioned",
+  );
   const selectedState = workflowStateId ?? (workflow.nativeOnly ? "all" : state);
   const stateActions = [
     ...choices(STATES, state, messages).filter(
@@ -365,7 +373,10 @@ export function IssuesScreen(
             {
               id: "involvement",
               title: gt`Involvement`,
-              subactions: choices(INVOLVEMENT, involvement, messages, "involvement"),
+              subactions: involvementActions.map((action) => ({
+                ...action,
+                id: `involvement:${action.id}`,
+              })),
             },
             {
               id: "project",
@@ -532,7 +543,7 @@ export function IssuesScreen(
                 label={messages(INVOLVEMENT[involvement])}
                 active={involvement !== "all"}
                 accessibilityLabel={gt`Filter by involvement`}
-                actions={choices(INVOLVEMENT, involvement, messages)}
+                actions={involvementActions}
                 onSelect={(id) => {
                   setInvolvement(id as IssueInvolvement);
                   scrollToTop();

@@ -23,11 +23,28 @@ export function hasPlaneProjectBinding(
   return binding?.tracker === PLANE_KIND;
 }
 
+const PLANE_COMPOSER_LIMIT = 12;
+const workItemKeyOrder = new Intl.Collator("en", { numeric: true });
+
 export function planeComposerListInput(projectId: ProjectId, query: string): IssueListInput {
-  return { projectId, tracker: PLANE_KIND, state: "all", limit: 12, ...(query ? { query } : {}) };
+  return {
+    projectId,
+    tracker: PLANE_KIND,
+    state: "all",
+    limit: PLANE_COMPOSER_LIMIT,
+    ...(query ? { query } : {}),
+  };
 }
 
-export function planeComposerItem(entry: IssueListEntry) {
+export function planeComposerItems(entries: ReadonlyArray<IssueListEntry>) {
+  return entries
+    .filter((entry) => entry.tracker === PLANE_KIND)
+    .sort((a, b) => workItemKeyOrder.compare(b.displayKey, a.displayKey))
+    .slice(0, PLANE_COMPOSER_LIMIT)
+    .map(planeComposerItem);
+}
+
+function planeComposerItem(entry: IssueListEntry) {
   return {
     id: `work-item:${entry.host}:${entry.scope}:${entry.key}`,
     type: "work-item" as const,

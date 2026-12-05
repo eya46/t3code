@@ -49,7 +49,7 @@ import { issueEnvironment } from "~/state/issues";
 import { issueTrackerEnvironment } from "~/state/issueTrackers";
 import {
   hasPlaneProjectBinding,
-  planeComposerItem,
+  planeComposerItems,
   planeComposerListInput,
 } from "@t3tools/client-runtime/issue-composer";
 import { useComposerPathSearch, useDebouncedValue, useThreadSearch } from "~/state/queries";
@@ -255,10 +255,7 @@ export function useComposerMenuItems({
   const items = ((): ComposerCommandItem[] => {
     if (!composerTrigger) return [];
     if (composerTrigger.kind === "work-item") {
-      return (planeList.data?.entries ?? [])
-        .filter((entry) => entry.tracker === "plane")
-        .slice(0, 12)
-        .map(planeComposerItem);
+      return planeComposerItems(planeList.data?.entries ?? []);
     }
     if (composerTrigger.kind === "path") {
       return [
