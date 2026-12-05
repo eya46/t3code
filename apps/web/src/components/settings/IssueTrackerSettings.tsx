@@ -10,9 +10,10 @@ import {
   issueTrackerSummary,
 } from "@t3tools/client-runtime/state/issue-trackers";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, ExternalLinkIcon, PlusIcon, XIcon } from "lucide-react";
-import { useState, type ElementType } from "react";
+import { Fragment, useState, type ElementType } from "react";
 import type {
   EnvironmentId,
   IssueTrackerConnection,
@@ -318,57 +319,74 @@ function TrackerRow({
   );
 }
 
+const projectPlaneConnections = Atom.family((environmentIds: string) =>
+  Atom.make(
+    (get) =>
+      new Map(
+        (JSON.parse(environmentIds) as EnvironmentId[]).flatMap((environmentId) => {
+          const result = get(issueTrackerEnvironment.connections({ environmentId, input: {} }));
+          const data = AsyncResult.getOrElse(result, () => null);
+          const trackers = [...(data?.trackers ?? []), ...(data?.accounts ?? [])].filter(
+            (tracker) => tracker.tracker === "plane",
+          );
+          if (trackers.length === 0) return [];
+          return [
+            [
+              environmentId,
+              {
+                trackers: trackers.filter(
+                  (tracker) => tracker.connected && tracker.account !== null,
+                ),
+                bindings: issueTrackerBindings(data),
+                refreshing: result.waiting,
+                refreshFailed: result._tag === "Failure",
+              },
+            ] as const,
+          ];
+        }),
+      ),
+  ),
+);
+
 export function ProjectPlaneSettings({
   members,
 }: {
   members: ReadonlyArray<SidebarProjectGroupMember>;
 }) {
-  return (
-    <>
-      {members.map((project) => (
-        <ProjectPlaneBinding key={`${project.environmentId}:${project.id}`} project={project} />
-      ))}
-    </>
-  );
-}
-
-function ProjectPlaneBinding({ project }: { project: SidebarProjectGroupMember }) {
   const gt = useGT();
-  const { environmentId } = project;
-  const query = useEnvironmentQuery(
-    issueTrackerEnvironment.connections({ environmentId, input: {} }),
-  );
-  const trackers = [...(query.data?.trackers ?? []), ...(query.data?.accounts ?? [])].filter(
-    (tracker) => tracker.tracker === "plane",
-  );
-  if (trackers.length === 0) return null;
-  const usable = trackers.filter((tracker) => tracker.connected && tracker.account !== null);
+  const environmentIds = [...new Set(members.map((member) => member.environmentId))].sort();
+  const connections = useAtomValue(projectPlaneConnections(JSON.stringify(environmentIds)));
+  if (connections.size === 0) return null;
+  const hasConnectedAccount = [...connections.values()].some(({ trackers }) => trackers.length > 0);
   return (
-    <SettingsSection title={gt`Plane work items`}>
+    <SettingsSection title={gt`Plane work items`} icon={<PlaneIcon className="size-4" />}>
       <SettingsRow
-        title={
-          <span className="inline-flex items-center gap-2">
-            <PlaneIcon className="size-4" />
-            {project.environmentLabel ?? project.title}
-          </span>
-        }
+        title={null}
         description={
-          usable.length > 0
+          hasConnectedAccount
             ? gt`Choose the Plane projects to search from this T3 Code project.`
             : gt`Connect Plane in Settings → Issue trackers first.`
         }
       />
-      {usable.map((tracker) => (
-        <ProjectBindings
-          key={tracker.accountId ?? "default"}
-          projects={[project]}
-          environmentId={environmentId}
-          tracker={tracker}
-          bindings={issueTrackerBindings(query.data)}
-          refreshing={query.isPending}
-          refreshFailed={query.error !== null}
-        />
-      ))}
+      {members.map((project) => {
+        const connection = connections.get(project.environmentId);
+        if (!connection || connection.trackers.length === 0) return null;
+        return (
+          <Fragment key={project.physicalProjectKey}>
+            {connection.trackers.map((tracker) => (
+              <ProjectBindings
+                key={tracker.accountId ?? "default"}
+                projects={[project]}
+                environmentId={project.environmentId}
+                tracker={tracker}
+                bindings={connection.bindings}
+                refreshing={connection.refreshing}
+                refreshFailed={connection.refreshFailed}
+              />
+            ))}
+          </Fragment>
+        );
+      })}
     </SettingsSection>
   );
 }
@@ -381,7 +399,12 @@ function ProjectBindings({
   refreshing,
   refreshFailed,
 }: {
-  readonly projects: ReadonlyArray<{ readonly id: ProjectId; readonly title: string }>;
+  readonly projects: ReadonlyArray<{
+    readonly id: ProjectId;
+    readonly title: string;
+    readonly workspaceRoot?: string;
+    readonly environmentLabel?: string | null;
+  }>;
   readonly environmentId: EnvironmentId;
   readonly tracker: IssueTrackerConnection;
   readonly bindings: IssueTrackerConnectionList["bindings"];
@@ -431,14 +454,16 @@ function ProjectBindings({
         // A project bound to another tracker or account keeps that binding; this picker shows it unbound.
         const value = bound(project.id);
         const options = issueTrackerScopeOptions(tracker, value);
+        const isPlane = tracker.tracker === "plane";
+        const title = isPlane
+          ? `${project.environmentLabel ?? project.title} · ${tracker.workspace ?? tracker.displayName}`
+          : project.title;
+        const checkoutPath = isPlane ? project.workspaceRoot : undefined;
         return (
           <SettingsRow
             key={project.id}
-            title={
-              tracker.tracker === "plane"
-                ? (tracker.workspace ?? tracker.displayName)
-                : project.title
-            }
+            title={title}
+            description={checkoutPath}
             control={
               <Select
                 multiple
@@ -447,7 +472,7 @@ function ProjectBindings({
                 onValueChange={(next) => void change(project.id, next)}
               >
                 <SelectTrigger
-                  aria-label={gt`${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }} for ${{ project: project.title }}`}
+                  aria-label={gt`${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }} for ${{ project: checkoutPath ?? project.title }}`}
                   className="w-full @min-[32rem]/settings-row:w-56"
                   size="sm"
                 >

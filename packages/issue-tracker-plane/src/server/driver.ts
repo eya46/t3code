@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type {
   IssueActor,
+  IssueAssigneeCandidate,
   IssueCapabilities,
   IssueDetail,
   IssueLabel,
@@ -31,6 +32,8 @@ const CAPABILITIES: IssueCapabilities = {
   comment: false,
   labels: false,
   assignees: false,
+  assigneeCandidates: true,
+  mentionsFilter: false,
   reactions: false,
   templates: false,
   linkedPullRequests: false,
@@ -38,6 +41,8 @@ const CAPABILITIES: IssueCapabilities = {
   search: true,
   workflowStates: true,
 };
+const MEMBER_PAGE_SIZE = 100;
+const MAX_MEMBER_PAGES = 5;
 const EXPAND = "state,assignees,labels,created_by";
 const SUMMARY_FIELDS =
   "id,sequence_id,name,state,priority,created_at,updated_at,completed_at,created_by,assignees,labels";
@@ -60,11 +65,15 @@ const issueUrl = (origin: string, slug: string, scope: string, key: string) =>
 
 function actor(value: unknown): IssueActor | null {
   const user = row(value);
-  const login = string(user["id"]) || (typeof value === "string" ? value : "");
+  const id = string(user["id"]) || string(value);
+  const login = planeId(id) ? id.toLowerCase() : id;
+  const fullName = [string(user["first_name"]), string(user["last_name"])]
+    .filter(Boolean)
+    .join(" ");
   return login
     ? {
         login,
-        name: string(user["display_name"]) || string(user["first_name"]) || null,
+        name: string(user["display_name"]) || fullName || null,
         avatarUrl: null,
       }
     : null;
@@ -391,6 +400,37 @@ export const make = Effect.gen(function* () {
     getViewer: Effect.fn("PlaneIssueTracker.getViewer")(function* () {
       const conn = yield* api.connection();
       return (yield* viewer(conn)).login;
+    }),
+    listCandidates: Effect.fn("PlaneIssueTracker.listCandidates")(function* ({ scope }) {
+      if (!planeId(scope))
+        return yield* error("listCandidates", "not-found", "Invalid Plane project ID.");
+      const conn = yield* api.connection();
+      const members = new Map<string, IssueAssigneeCandidate>();
+      const maxMembers = MEMBER_PAGE_SIZE * MAX_MEMBER_PAGES;
+      let cursor: string | undefined;
+      for (let page = 0; page < MAX_MEMBER_PAGES; page++) {
+        const result = yield* api.page(
+          conn,
+          "listCandidates",
+          [...projectPath(scope), "project-members"],
+          {
+            cursor,
+            per_page: String(MEMBER_PAGE_SIZE),
+            fields: "id,display_name,first_name,last_name",
+          },
+        );
+        for (const member of result.rows) {
+          const person = actor(member);
+          if (person === null || !planeId(person.login)) continue;
+          if (members.size === maxMembers && !members.has(person.login))
+            return { labels: [], assignees: [...members.values()], truncated: true };
+          members.set(person.login, { ...person, id: person.login });
+        }
+        if (result.next === null)
+          return { labels: [], assignees: [...members.values()], truncated: false };
+        cursor = result.next;
+      }
+      return { labels: [], assignees: [...members.values()], truncated: true };
     }),
     listIssues: Effect.fn("PlaneIssueTracker.listIssues")(function* (input) {
       const conn = yield* api.connection();

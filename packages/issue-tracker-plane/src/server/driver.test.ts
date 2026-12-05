@@ -126,6 +126,51 @@ describe("Plane tracker", () => {
     }),
   );
 
+  it.effect("lists project members for the assignee filter and matches the Plane user's ID", () =>
+    Effect.gen(function* () {
+      const reviewer = { id: "eeeeeeee-0000-0000-0000-000000000001", display_name: "Reviewer" };
+      const owner = { id: "eeeeeeee-0000-0000-0000-000000000002", display_name: "Owner" };
+      const { tracker } = setup((url) => {
+        switch (url.pathname) {
+          case "/api/v1/users/me/":
+            return json(reviewer);
+          case `${scope}project-members/`:
+            return json([owner, reviewer]);
+          case scope:
+            return json(project);
+          case `${scope}states/`:
+            return json([]);
+          case `${scope}work-items/`:
+            return json([{ ...issue, created_by: owner.id, assignees: [reviewer] }]);
+          default:
+            return missing();
+        }
+      });
+      const api = yield* tracker;
+      const candidates = yield* api.listCandidates!(target);
+      expect(candidates.assignees).toMatchObject([
+        { id: owner.id, login: owner.id, name: "Owner" },
+        { id: reviewer.id, login: reviewer.id, name: "Reviewer" },
+      ]);
+      const input = { ...target, state: "all", sort: "updated", limit: 10 } as const;
+      expect(
+        (yield* api.listIssues({ ...input, involvement: "all", assignee: owner.id })).items,
+      ).toEqual([]);
+      const viewer = yield* api.getViewer(target);
+      expect(
+        (yield* api.listIssues({
+          ...input,
+          involvement: "assigned",
+          viewer,
+          assignee: viewer,
+        })).items.map((item) => item.key),
+      ).toEqual([ISSUE]);
+      expect((yield* api.listIssues({ ...input, involvement: "authored", viewer })).items).toEqual(
+        [],
+      );
+    }),
+  );
+
   it.effect(
     "skips nonmatching cursor pages and exposes priority, detail, relations, and older comments",
     () =>

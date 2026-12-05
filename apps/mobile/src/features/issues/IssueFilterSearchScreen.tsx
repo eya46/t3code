@@ -1,5 +1,6 @@
 import { useAtom } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { issueAssigneeFilterLabel } from "@t3tools/client-runtime/issue-presentation";
 import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
@@ -49,13 +50,16 @@ export function IssueFilterSearchScreen({
         ...known.assignees,
       ]
         .filter((actor) => matches(needle, actor.login, actor.name))
-        .map((actor) => ({
-          key: actor.login,
-          title: actor.login,
-          ...(actor.name ? { subtitle: actor.name } : {}),
-          leading: <PullRequestAvatar actor={actor} size={24} />,
-          selected: filters.assignee?.login === actor.login,
-        }));
+        .map((actor) => {
+          const { title, subtitle } = issueAssigneeFilterLabel(actor);
+          return {
+            key: actor.login,
+            title,
+            ...(subtitle ? { subtitle } : {}),
+            leading: <PullRequestAvatar actor={actor} size={24} />,
+            selected: filters.assignee?.login === actor.login,
+          };
+        });
   const loaded = labels ? known.labels.length > 0 : known.assignees.length > 0;
   return (
     <IssueCandidatesSheet

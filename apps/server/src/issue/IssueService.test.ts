@@ -531,6 +531,18 @@ describe("IssueService with a standalone tracker", () => {
       const calls: string[] = [];
       const service = yield* twoAccounts({
         getViewer: () => Effect.map(asWhom, (account) => `viewer-${account}`),
+        capabilities: {
+          ...fakeTracker().capabilities,
+          labels: false,
+          assignees: false,
+          assigneeCandidates: true,
+        },
+        listCandidates: () =>
+          Effect.map(asWhom, (account) => ({
+            labels: [],
+            assignees: [{ id: account, login: account, name: null, avatarUrl: null }],
+            truncated: false,
+          })),
         listIssues: (input) =>
           Effect.map(asWhom, (account) => {
             calls.push(`${account} ${input.cursor ?? ""}`);
@@ -556,6 +568,7 @@ describe("IssueService with a standalone tracker", () => {
       expect(calls).toEqual(["second second-next"]);
       const ref = { tracker: LINEAR, scope: "ENG", key: "ENG-1", projectId: "home" as ProjectId };
       expect(yield* service.detail(ref)).toMatchObject({ title: "second" });
+      expect(yield* service.candidates(ref)).toMatchObject({ assignees: [{ login: "second" }] });
 
       // A link resolves through the account whose workspace it names, whichever is preferred.
       expect(

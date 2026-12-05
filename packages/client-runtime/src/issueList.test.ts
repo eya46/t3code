@@ -222,6 +222,34 @@ describe("issueFilterScopes", () => {
       },
     ]);
   });
+  it.each([
+    ["linear", "linear.app", { labels: true, assignees: true }],
+    ["plane", "plane.example.com", { labels: false, assignees: false, assigneeCandidates: true }],
+  ] as const)(
+    "offers a bound %s scope even when a search matches nothing",
+    (kind, host, capabilities) => {
+      const scope = { projectId: api, tracker: kind as IssueTrackerKind, host, scope: "ENG" };
+      const held = new Map([
+        [
+          environmentId,
+          hold(
+            answer({
+              trackers: [
+                tracker({
+                  tracker: scope.tracker,
+                  host,
+                  capabilities: capabilities as IssueTrackerSummary["capabilities"],
+                }),
+              ],
+              entries: [],
+              scopes: [scope],
+            }),
+          ),
+        ],
+      ]);
+      expect(issueFilterScopes(held, [])).toEqual([{ environmentId, input: scope }]);
+    },
+  );
 });
 
 describe("groupIssues", () => {

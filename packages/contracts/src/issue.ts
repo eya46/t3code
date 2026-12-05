@@ -241,6 +241,10 @@ export const IssueCapabilities = Schema.Struct({
   search: Schema.Boolean,
   /** The listing includes the tracker’s own workflow states. */
   workflowStates: Schema.optionalKey(Schema.Boolean),
+  /** People are available to filter a listing even when assignees cannot be edited. */
+  assigneeCandidates: Schema.optionalKey(Schema.Boolean),
+  /** False when a tracker cannot filter issues that mention the signed-in account. */
+  mentionsFilter: Schema.optionalKey(Schema.Boolean),
   /** Some issues keep internal notes apart from customer replies; see `commentAudiences`. */
   internalComments: Schema.optional(Schema.Boolean),
 });

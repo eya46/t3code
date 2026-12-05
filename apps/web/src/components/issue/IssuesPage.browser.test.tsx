@@ -90,7 +90,7 @@ vi.mock(import("~/state/issues"), async (original) => {
       ],
       assignees: [
         { id: "1", login: "alice", name: null, avatarUrl: null },
-        { id: "2", login: "julius", name: null, avatarUrl: null },
+        { id: "2", login: "eeeeeeee-0000-0000-0000-000000000002", name: "Julius", avatarUrl: null },
       ],
       error: null,
       isPending: false,

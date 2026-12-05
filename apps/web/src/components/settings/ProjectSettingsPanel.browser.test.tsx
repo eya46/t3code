@@ -8,10 +8,12 @@ import {
   AuthSettingsWriteScope,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
+  IssueTrackerKind,
   ProjectId,
   ProviderInstanceId,
   type AuthEnvironmentScope,
   type AuthSessionState,
+  type IssueTrackerConnectionList,
 } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
@@ -34,6 +36,7 @@ type SessionResult = AsyncResult.AsyncResult<AuthSessionState, Error>;
 const state = vi.hoisted(() => ({
   sessions: new Map<EnvironmentId, Atom.Writable<SessionResult>>(),
   projects: [] as Project[],
+  planeConnections: null as IssueTrackerConnectionList | null,
   update:
     vi.fn<
       (request: {
@@ -84,6 +87,19 @@ vi.mock(import("~/state/entities"), async (original) => ({
     )) as never,
   waitForProjectRemoval: async () => true,
 }));
+vi.mock(import("~/state/issueTrackers"), async (original) => {
+  const actual = await original();
+  return {
+    issueTrackerEnvironment: {
+      ...actual.issueTrackerEnvironment,
+      connections: Atom.family((_target: { environmentId: EnvironmentId }) =>
+        Atom.make(() =>
+          AsyncResult.success(state.planeConnections ?? { trackers: [], bindings: {} }),
+        ),
+      ),
+    },
+  };
+});
 vi.mock(import("~/state/projects"), async (original) => {
   const actual = await original();
   return {
@@ -178,6 +194,7 @@ function deferred<T>() {
 
 function setup() {
   vi.clearAllMocks();
+  state.planeConnections = null;
   state.sessions.clear();
   for (const id of [primaryId, remoteId])
     state.sessions.set(id, Atom.make<SessionResult>(writable()).pipe(Atom.keepAlive));
@@ -545,8 +562,35 @@ describe("project settings scope", () => {
       { ...first!, id: ProjectId.make("clone-a"), workspaceRoot: "/work/clone-a" },
       { ...first!, id: ProjectId.make("clone-b"), workspaceRoot: "/work/clone-b" },
     ];
+    const tracker = IssueTrackerKind.make("plane");
+    const planeScope = "aaaaaaaa-0000-0000-0000-000000000001";
+    state.planeConnections = {
+      trackers: [
+        {
+          tracker,
+          displayName: "Plane",
+          host: "plane.example.com",
+          scopeNoun: "project",
+          credential: { label: "API key", helpUrl: null },
+          connected: true,
+          account: "Example account",
+          detail: null,
+          workspace: "team",
+          scopes: [{ key: planeScope, name: "Example (NP)" }],
+        },
+      ],
+      bindings: { [state.projects[0]!.id]: { tracker, scope: planeScope } },
+    };
     const key = projectKey();
     await using screen = await mountSettings({ project: key, machine: primaryId });
+
+    const planeHeading = page.getByRole("heading", { name: "Plane work items", exact: true });
+    await expect.element(planeHeading).toBeVisible();
+    const planeSection = planeHeading.element().closest("section")!;
+    expect(planeSection.textContent).toContain("/work/clone-a");
+    expect(planeSection.textContent).toContain("/work/clone-b");
+    expect(planeSection.textContent).toContain("Example (NP)");
+    expect(planeSection.textContent).toContain("Not bound");
 
     await userEvent.click(page.getByRole("button", { name: "Checkout scope: All checkouts" }));
     await userEvent.click(page.getByRole("menuitemradio", { name: /clone-b/ }));

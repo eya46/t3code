@@ -1,9 +1,11 @@
 import type {
+  IssueActor,
   IssueDetail,
   IssueEvent,
   IssueListResult,
   IssueWorkflowState,
 } from "@t3tools/contracts";
+import { planeId } from "@t3tools/issue-tracker-plane/shared/issueUrl";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -29,6 +31,20 @@ export function issueWorkflowOptions(answers: Iterable<IssueListResult>) {
       label: qualify ? `${state.name} · ${state.scopeLabel}` : state.name,
     })),
   };
+}
+
+export function issueMentionsFilterAvailable(answers: Iterable<IssueListResult>) {
+  return [...answers].some((answer) =>
+    answer.trackers.some(
+      (tracker) => tracker.configured && tracker.capabilities?.mentionsFilter !== false,
+    ),
+  );
+}
+
+export function issueAssigneeFilterLabel({ login, name }: Pick<IssueActor, "login" | "name">) {
+  return name && planeId(login)
+    ? { title: name, subtitle: null }
+    : { title: login, subtitle: name };
 }
 
 /** "completed" → "Completed"; a reason the tracker spells with a dash reads as words. */
