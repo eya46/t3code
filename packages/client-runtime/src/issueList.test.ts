@@ -262,18 +262,34 @@ describe("issueFilterScopes", () => {
     ]);
   });
 
-  it("offers a bound tracker's scope the answer names when a search matches nothing", () => {
-    const scope = {
-      projectId: api,
-      tracker: "linear" as IssueTrackerKind,
-      host: "linear.app",
-      scope: "ENG",
-    };
-    const held = new Map([
-      [environmentId, hold(answer({ trackers: [tracker({})], entries: [], scopes: [scope] }))],
-    ]);
-    expect(issueFilterScopes(held, [])).toEqual([{ environmentId, input: scope }]);
-  });
+  it.each([
+    ["linear", "linear.app", { labels: true, assignees: true }],
+    ["plane", "plane.example.com", { labels: false, assignees: false, assigneeCandidates: true }],
+  ] as const)(
+    "offers a bound %s scope even when a search matches nothing",
+    (kind, host, capabilities) => {
+      const scope = { projectId: api, tracker: kind as IssueTrackerKind, host, scope: "ENG" };
+      const held = new Map([
+        [
+          environmentId,
+          hold(
+            answer({
+              trackers: [
+                tracker({
+                  tracker: scope.tracker,
+                  host,
+                  capabilities: capabilities as IssueTrackerSummary["capabilities"],
+                }),
+              ],
+              entries: [],
+              scopes: [scope],
+            }),
+          ),
+        ],
+      ]);
+      expect(issueFilterScopes(held, [])).toEqual([{ environmentId, input: scope }]);
+    },
+  );
 
   it("offers the same team key of two Linear accounts as two scopes", () => {
     const first = {

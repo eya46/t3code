@@ -1,7 +1,7 @@
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
 import {
   hasPlaneProjectBinding,
-  planeComposerItem,
+  planeComposerItems,
   planeComposerListInput,
   planeIssueContextRecord,
 } from "@t3tools/client-runtime/issue-composer";
@@ -422,10 +422,7 @@ export function useComposerCommandMenu({
   const items = ((): ComposerCommandItem[] => {
     if (!trigger) return [];
     if (trigger.kind === "work-item") {
-      return (planeList.data?.entries ?? [])
-        .filter((entry) => entry.tracker === "plane")
-        .slice(0, 12)
-        .map(planeComposerItem);
+      return planeComposerItems(planeList.data?.entries ?? []);
     }
     if (trigger.kind === "pull-request") {
       return pullRequestSearch.entries.map((entry) => ({

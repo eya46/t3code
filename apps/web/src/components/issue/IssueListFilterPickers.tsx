@@ -1,4 +1,5 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+import { issueAssigneeFilterLabel } from "@t3tools/client-runtime/issue-presentation";
 import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues";
 import type { EnvironmentId, IssueInvolvement, ProjectId } from "@t3tools/contracts";
 import { FolderGit2Icon, LayersIcon, ListFilterIcon, TagIcon, UserIcon } from "lucide-react";
@@ -332,14 +333,17 @@ function AssigneeChoices(props: {
               <T context="no assignee filter">Anyone</T>
             </span>
           </MenuRadioItem>
-          {visible.map((actor) => (
-            <MenuRadioItem key={actor.login} value={actor.login}>
-              <span className="min-w-0 flex-1 truncate">
-                {actor.login}
-                {actor.name ? <span className="text-muted-foreground"> · {actor.name}</span> : null}
-              </span>
-            </MenuRadioItem>
-          ))}
+          {visible.map((actor) => {
+            const { title, subtitle } = issueAssigneeFilterLabel(actor);
+            return (
+              <MenuRadioItem key={actor.login} value={actor.login}>
+                <span className="min-w-0 flex-1 truncate">
+                  {title}
+                  {subtitle ? <span className="text-muted-foreground"> · {subtitle}</span> : null}
+                </span>
+              </MenuRadioItem>
+            );
+          })}
         </MenuRadioGroup>
         {visible.length === 0 && !known.isPending && known.error !== null ? (
           <MenuItem disabled>

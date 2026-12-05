@@ -332,7 +332,9 @@ export function issueFilterScopes(
         (t) => t.tracker === input.tracker && t.host.toLowerCase() === host,
       );
       if (!tracker?.configured) continue;
-      if (!tracker.capabilities?.labels && !tracker.capabilities?.assignees) continue;
+      const capabilities = tracker.capabilities;
+      if (!capabilities?.labels && !capabilities?.assignees && !capabilities?.assigneeCandidates)
+        continue;
       // An answer names each scope once per account; rows standing in for one repeat.
       if (
         scopes.some(

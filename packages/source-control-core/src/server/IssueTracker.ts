@@ -208,7 +208,7 @@ export interface IssueTrackerApi {
     input: IssueScopeTarget,
   ) => Effect.Effect<IssueTemplateList, IssueTrackerError>;
 
-  /** Only called when `capabilities.labels` or `capabilities.assignees` is true. */
+  /** Only called when `capabilities.labels`, `capabilities.assignees`, or `capabilities.assigneeCandidates` is true. */
   readonly listCandidates?: (
     input: IssueScopeTarget & { readonly query?: string | undefined },
   ) => Effect.Effect<IssueCandidates, IssueTrackerError>;

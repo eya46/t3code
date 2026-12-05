@@ -11,7 +11,10 @@ import {
   type HeldIssuePage,
 } from "@t3tools/client-runtime/issue-list";
 import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
-import { issueWorkflowOptions } from "@t3tools/client-runtime/issue-presentation";
+import {
+  issueMentionsFilterAvailable,
+  issueWorkflowOptions,
+} from "@t3tools/client-runtime/issue-presentation";
 import { issueEntryKey } from "@t3tools/client-runtime/state/issues";
 import type {
   EnvironmentId,
@@ -356,7 +359,12 @@ export function IssuesPage() {
           ]),
         )
       : held;
-  const workflow = issueWorkflowOptions([...shown.values()].map((page) => page.answer));
+  const shownAnswers = [...shown.values()].map((page) => page.answer);
+  const workflow = issueWorkflowOptions(shownAnswers);
+  const offerMentions = issueMentionsFilterAvailable(shownAnswers);
+  const involvementOptions = resolveFilterOptions(INVOLVEMENT_TABS, resolve).filter(
+    (option) => option.value !== "mentioned" || offerMentions || search.who === "mentioned",
+  );
   const stateOptions = [
     ...resolveFilterOptions(STATE_TABS, resolve).filter(
       (option) => !workflow.nativeOnly || option.value === "all",
@@ -803,7 +811,7 @@ export function IssuesPage() {
                     )
                   }
                   involvement={search.who}
-                  involvementOptions={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
+                  involvementOptions={involvementOptions}
                   onInvolvement={(who) => updateSearch({ who })}
                   scopes={filterScopes}
                   labels={search.label ?? []}

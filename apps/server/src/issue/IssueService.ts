@@ -535,6 +535,8 @@ const make = Effect.gen(function* () {
           if (continuing !== undefined && continuing[key] === undefined) return;
           if (input.workflowStateId !== undefined && !project.api.capabilities.workflowStates)
             return;
+          if (involvement === "mentioned" && project.api.capabilities.mentionsFilter === false)
+            return;
           const cursor = continuing?.[key];
           const filter: Effect.Effect<IssueInvolvementFilter, IssueTrackerError> =
             involvement === "all"
@@ -733,7 +735,11 @@ const make = Effect.gen(function* () {
     requireProject(input).pipe(
       Effect.flatMap((project) =>
         project.api.listCandidates === undefined ||
-        !(project.api.capabilities.labels || project.api.capabilities.assignees)
+        !(
+          project.api.capabilities.labels ||
+          project.api.capabilities.assignees ||
+          project.api.capabilities.assigneeCandidates
+        )
           ? Effect.fail(unsupported("candidates", "labels or assignees"))
           : project.api
               .listCandidates({
