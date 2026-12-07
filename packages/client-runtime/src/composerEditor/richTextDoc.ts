@@ -874,6 +874,10 @@ function atomJsonForSegment(
       attrs: { citation: segment.citation, source: segment.source, citeKey: randomNodeKey() },
     };
   }
+  if (segment.type === "plane-media") {
+    const { url, label, image, source } = segment;
+    return { type: "composer-plane-media", attrs: { url, label, image, source } };
+  }
   return {
     type: "composer-context-reference",
     attrs: {
@@ -1265,6 +1269,7 @@ function readAtomSource(node: ProseMirrorNode): string {
     case "composer-model":
     case "composer-citation":
     case "composer-context-reference":
+    case "composer-plane-media":
       return typeof attrs.source === "string" ? attrs.source : "";
     case "composer-skill": {
       const name = typeof attrs.skillName === "string" ? attrs.skillName : "";

@@ -87,6 +87,8 @@ function renderSegments(
         return segment.source;
       case "secret":
         return <SavedSecretChip key={key} name={segment.name} />;
+      case "plane-media":
+        return segment.label;
       case "citation":
         return (
           <ContextChip key={key} kind="citation">
