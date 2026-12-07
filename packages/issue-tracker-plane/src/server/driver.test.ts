@@ -36,7 +36,7 @@ const page = (results: unknown[], next: string | null = null) => ({
   next_cursor: next,
 });
 
-function setup(respond: (url: URL, headers: Headers.Headers) => Response) {
+function setup(respond: (url: URL, headers: Headers.Headers) => Response, imageBase = "") {
   const calls: URL[] = [];
   const http = HttpClient.make((req) =>
     Effect.withFiber((fiber) =>
@@ -72,7 +72,12 @@ function setup(respond: (url: URL, headers: Headers.Headers) => Response) {
         }),
       ),
       Effect.provide(
-        ConfigProvider.layer(ConfigProvider.fromUnknown({ T3CODE_PLANE_ORIGIN: ORIGIN })),
+        ConfigProvider.layer(
+          ConfigProvider.fromUnknown({
+            T3CODE_PLANE_ORIGIN: ORIGIN,
+            T3CODE_PLANE_IMAGE_BASE_URL: imageBase,
+          }),
+        ),
       ),
     ),
     calls,
@@ -83,6 +88,41 @@ const json = (value: unknown) => Response.json(value);
 const missing = () => new Response(null, { status: 404 });
 
 describe("Plane tracker", () => {
+  it.effect("keeps imported screenshots inline and fetches them without Plane credentials", () =>
+    Effect.gen(function* () {
+      const base = "http://storage.invalid:9000/public/screenshots/";
+      const image = `${base}chart.png`;
+      const imageLink = (src: string) =>
+        `${ORIGIN}/api/assets/v2/workspaces/team/external-image/${encodeURIComponent(src)}`;
+      const { tracker, calls } = setup((url) => {
+        if (url.pathname === scope) return json(project);
+        if (url.pathname === item)
+          return json({
+            ...issue,
+            description_html: `<p>Screenshot</p><img src="${image}"><img src="http://other.invalid/chart.png">`,
+          });
+        if (url.href === image)
+          return new Response("png", { headers: { "content-type": "image/png" } });
+        return missing();
+      }, base);
+      const api = yield* tracker;
+      const detail = yield* api.getIssue(target);
+      expect(detail.body).toContain(`![Image](<${imageLink(image)}>)`);
+      expect(detail.body).not.toContain(imageLink("http://other.invalid/chart.png"));
+      expect(api.mediaUrl?.(new URL(imageLink(image)))?.fileName).toBe("chart.png");
+      const beforeFetch = calls.length;
+      for (const source of [
+        "http://other.invalid/chart.png",
+        `${base}../private.png`,
+        `${base}sub%2f..%2fprivate.png`,
+      ]) {
+        expect(yield* api.fetchMedia!({ url: imageLink(source), headers: {} })).toBeNull();
+      }
+      expect(calls).toHaveLength(beforeFetch);
+      const response = yield* api.fetchMedia!({ url: imageLink(image), headers: {} });
+      expect(yield* response!.text).toBe("png");
+    }),
+  );
   it.effect("reads a dashboard image through Plane's public API and does not forward its key", () =>
     Effect.gen(function* () {
       const metadata = `${ORIGIN}/api/v1/workspaces/team/assets/${ATTACHMENT}/`;
