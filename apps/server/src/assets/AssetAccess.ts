@@ -1,6 +1,7 @@
 import type { AssetResource } from "@t3tools/contracts";
 import {
   AssetAttachmentNotFoundError,
+  AssetIssueTrackerMediaUrlValidationError,
   AssetSourceControlMediaUrlValidationError,
   AssetPreviewTypeValidationError,
   AssetProjectFaviconInspectionError,
@@ -14,6 +15,7 @@ import {
   AssetWorkspaceResolutionError,
   AssetWorkspaceRootNormalizationError,
   SOURCE_CONTROL_MEDIA_ASSET,
+  ISSUE_TRACKER_MEDIA_ASSET,
   ThreadId,
   NativeAppIconReference,
   TurnItemId,
@@ -210,6 +212,13 @@ const AssetClaimsSchema = Schema.Union([
     repository: Schema.optionalKey(Schema.String),
     expiresAt: Schema.Number,
   }),
+  Schema.Struct({
+    version: Schema.Literal(1),
+    kind: Schema.Literal(ISSUE_TRACKER_MEDIA_ASSET),
+    url: Schema.String,
+    fileName: Schema.String,
+    expiresAt: Schema.Number,
+  }),
 ]);
 type AssetClaims = typeof AssetClaimsSchema.Type;
 
@@ -238,6 +247,12 @@ export type ResolvedAsset =
       readonly url: string;
       readonly cwd: string;
       readonly repository?: string;
+      readonly expiresAt: number;
+    }
+  | {
+      readonly kind: typeof ISSUE_TRACKER_MEDIA_ASSET;
+      readonly url: string;
+      readonly fileName: string;
       readonly expiresAt: number;
     };
 
@@ -649,6 +664,7 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
   readonly projectFaviconPath?: string;
   /** Where a cloned project's checkout stands, while the clone tracker still knows it. */
   readonly projectCheckout?: "pending" | "cloned";
+  readonly trackerMediaUrl?: (url: URL) => Effect.Effect<{ readonly fileName: string } | null>;
 }) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -984,6 +1000,26 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
       fileName = media.fileName;
       break;
     }
+    case ISSUE_TRACKER_MEDIA_ASSET: {
+      const url = URL.parse(input.resource.url);
+      const media =
+        url === null || input.trackerMediaUrl === undefined
+          ? null
+          : yield* input.trackerMediaUrl(url);
+      if (url === null || !media) {
+        return yield* new AssetIssueTrackerMediaUrlValidationError({});
+      }
+      url.hash = "";
+      fileName = media.fileName;
+      claims = {
+        version: 1,
+        kind: ISSUE_TRACKER_MEDIA_ASSET,
+        url: url.href,
+        fileName,
+        expiresAt,
+      };
+      break;
+    }
   }
 
   if (claims.kind === "project-favicon" || claims.kind === "project-favicon-external") {
@@ -1107,6 +1143,11 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
   if (claims.kind === SOURCE_CONTROL_MEDIA_ASSET) {
     const { version: _version, ...media } = claims;
     return { ...media, kind: "source-control-media" } satisfies ResolvedAsset;
+  }
+
+  if (claims.kind === ISSUE_TRACKER_MEDIA_ASSET) {
+    const { kind, url, fileName, expiresAt } = claims;
+    return { kind, url, fileName, expiresAt } satisfies ResolvedAsset;
   }
 
   if (claims.kind === "tool-output-image") {

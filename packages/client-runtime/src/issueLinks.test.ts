@@ -7,7 +7,23 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { mayContainStandaloneIssueLink, resolveIssueLinkTarget } from "./issueLinks.ts";
+import {
+  issueTrackerAssetUrl,
+  mayContainIssueTrackerAsset,
+  mayContainStandaloneIssueLink,
+  resolveIssueLinkTarget,
+} from "./issueLinks.ts";
+
+const connections = (hosts: ReadonlyArray<string>) =>
+  ({
+    trackers: hosts.map((host) => ({
+      tracker: "plane",
+      displayName: "Plane",
+      host,
+      connected: true,
+      workspace: "team",
+    })),
+  }) as never;
 
 const project = (id: string, repository: string, origin?: string) =>
   ({
@@ -151,6 +167,41 @@ describe("resolveIssueLinkTarget", () => {
     "https://github.com/acme/web/pull/7",
   ])("leaves %s an ordinary link", (url) => {
     expect(resolveIssueLinkTarget({ url, projects })).toBeNull();
+  });
+});
+
+describe("issueTrackerAssetUrl", () => {
+  const trackers = connections(["plane.example.com"]);
+  const path = "/api/assets/v2/workspaces/team/dddddddd-0000-0000-0000-000000000001/";
+
+  it("claims a connected Plane workspace's HTTPS asset URL", () => {
+    expect(issueTrackerAssetUrl(trackers, new URL(`https://plane.example.com${path}`))).toBe(
+      "plane",
+    );
+  });
+  it.each([
+    ["another host", `https://media.invalid${path}`],
+    ["another workspace", `https://plane.example.com${path.replace("/team/", "/other/")}`],
+    ["a non-asset path", "https://plane.example.com/api/v1/workspaces/"],
+    ["plain http", `http://plane.example.com${path}`],
+    ["no connections read", undefined],
+  ] as const)("leaves %s alone", (_label, url) => {
+    expect(
+      issueTrackerAssetUrl(
+        url === undefined ? undefined : trackers,
+        url === undefined ? null : new URL(url),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("mayContainIssueTrackerAsset", () => {
+  it.each([
+    ["![shot](https://plane.example.com/api/assets/v2/workspaces/team/x/)", true],
+    ["![shot](/api/assets/x/)", false],
+    ["plain text", false],
+  ])("classifies %s as %s", (text, expected) => {
+    expect(mayContainIssueTrackerAsset(text)).toBe(expected);
   });
 });
 

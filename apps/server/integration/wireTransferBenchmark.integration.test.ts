@@ -1366,7 +1366,10 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(ProviderMaintenanceRunner.ProviderMaintenanceRunner)({}),
         Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({}),
         Layer.mock(PullRequestReviewGuideService.PullRequestReviewGuideService)({}),
-        Layer.mock(IssueService.IssueService)({}),
+        Layer.mock(IssueService.IssueService)({
+          trackerMediaUrl: () => Effect.succeed(null),
+          fetchTrackerMedia: () => Effect.succeed(null),
+        }),
         Layer.mock(AgentMcpServers.AgentMcpServers)({}),
         Layer.mock(ThreadIssueService.ThreadIssueService)({}),
         Layer.mock(IssueTrackerConnections.IssueTrackerConnections)({}),

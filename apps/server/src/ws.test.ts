@@ -1663,7 +1663,10 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({}),
   Layer.mock(PullRequestReviewGuideService.PullRequestReviewGuideService)({}),
   Layer.mock(PullRequestService.PullRequestService)({}),
-  Layer.mock(IssueService.IssueService)({}),
+  Layer.mock(IssueService.IssueService)({
+    trackerMediaUrl: () => Effect.succeed(null),
+    fetchTrackerMedia: () => Effect.succeed(null),
+  }),
   Layer.mock(ThreadIssueService.ThreadIssueService)({}),
   Layer.mock(IssueTrackerConnections.IssueTrackerConnections)({}),
   Layer.mock(PullRequestSyncReactor.PullRequestSyncReactor)({}),

@@ -1,7 +1,9 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import {
+  ISSUE_TRACKER_MEDIA_ASSET,
   IssueTrackerKind,
   WS_METHODS,
+  type AssetCreateUrlInput,
   type IssueDetail,
   type IssueListInput,
 } from "@t3tools/contracts";
@@ -50,6 +52,15 @@ it("searches the bound Plane project and expands a picked reference into the dra
   const scope = "aaaaaaaa-0000-0000-0000-000000000001";
   const key = "bbbbbbbb-0000-0000-0000-000000000001";
   const host = "plane.example.com";
+  const image = `https://${host}/api/assets/v2/workspaces/team/dddddddd-0000-0000-0000-000000000001/`;
+  const signedImage = "/api/assets/test-signed/plane-screenshot.png";
+  const createAssetUrl = vi.fn((_input: AssetCreateUrlInput) =>
+    Effect.succeed({
+      relativeUrl: signedImage,
+      expiresAt: "2099-01-01T00:00:00.000Z",
+      fileName: "plane-screenshot.png",
+    }),
+  );
   const issue = {
     projectId,
     tracker,
@@ -85,10 +96,24 @@ it("searches the bound Plane project and expands a picked reference into the dra
   using _environment = installFakeEnvironment([thread], { supportsIssues: true });
   using _bindings = answerRpc(WS_METHODS.issueTrackersList, () =>
     Effect.succeed({
-      trackers: [],
+      trackers: [
+        {
+          tracker,
+          displayName: "Plane",
+          host,
+          scopeNoun: "project",
+          credential: { label: "API key", helpUrl: null },
+          connected: true,
+          account: "Plane user",
+          detail: null,
+          workspace: "team",
+          scopes: [{ key: scope, name: "Reports" }],
+        },
+      ],
       bindings: { [projectId]: { tracker, scope } },
     }),
   );
+  using _asset = answerRpc(WS_METHODS.assetsCreateUrl, createAssetUrl);
   using _list = answerRpc(WS_METHODS.issuesList, (input: IssueListInput) =>
     Effect.succeed({
       viewers: {},
@@ -121,7 +146,7 @@ it("searches the bound Plane project and expands a picked reference into the dra
         assignees: false,
       },
       states: [],
-      body: "Add XLSX support.",
+      body: `Add XLSX support.\n\n![Work item screenshot](${image})`,
       comments: [],
       commentsCursor: null,
       events: [],
@@ -162,6 +187,11 @@ it("searches the bound Plane project and expands a picked reference into the dra
   await expect.element(editor).not.toHaveTextContent("Add XLSX support.");
   await userEvent.click(chip);
   await expect.element(page.getByText("Add XLSX support.", { exact: true })).toBeVisible();
+  await vi.waitFor(() =>
+    expect(createAssetUrl).toHaveBeenCalledWith({
+      resource: { _tag: ISSUE_TRACKER_MEDIA_ASSET, url: image },
+    }),
+  );
   await userEvent.click(page.getByRole("button", { name: "Expand into draft" }));
   await vi.waitFor(() => expect(editor.element().textContent).toContain("Check this"));
   await expect

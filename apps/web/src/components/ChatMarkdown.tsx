@@ -22,6 +22,7 @@ import { usePullRequestLinking } from "~/hooks/usePullRequestLinking";
 import {
   AuthFilesystemReadScope,
   AuthOrchestrationOperateScope,
+  ISSUE_TRACKER_MEDIA_ASSET,
   SOURCE_CONTROL_MEDIA_ASSET,
 } from "@t3tools/contracts";
 import { chatMarkdownImageSource } from "@t3tools/shared/markdownHast";
@@ -186,6 +187,8 @@ import {
 } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { resolvePullRequestPreviewTarget } from "@t3tools/client-runtime/change-request-links";
 import {
+  issueTrackerAssetUrl,
+  mayContainIssueTrackerAsset,
   mayContainStandaloneIssueLink,
   resolveIssueLinkTarget,
 } from "@t3tools/client-runtime/issue-links";
@@ -774,7 +777,9 @@ function useChatMarkdownState(
   // Only text naming a standalone tracker asks for its bindings, whose read probes the tracker.
   const issueTrackers =
     useEnvironmentQuery(
-      issuesEnabled && environmentId !== null && mayContainStandaloneIssueLink(text)
+      issuesEnabled &&
+        environmentId !== null &&
+        (mayContainStandaloneIssueLink(text) || mayContainIssueTrackerAsset(text))
         ? issueTrackerEnvironment.connections({ environmentId, input: {} })
         : null,
     ).data ?? undefined;
@@ -1765,6 +1770,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       expandMedia,
       cwd,
       environmentId,
+      issueTrackers,
       sourceControlMedia,
       sourceControlMediaRepository,
       imageBaseDir,
@@ -1863,6 +1869,36 @@ const CHAT_MARKDOWN_COMPONENTS = {
           originalUrl={resolveProtocolRelativeMediaUrl(directUri)}
           framed={false}
           fallbackSrc={hostMediaUrl}
+          onImageExpand={imageExpand}
+        />
+      );
+    }
+    // A tracker's asset route answers only to its credential, which the browser does not hold;
+    // the server fetches it with the connected account's.
+    const trackerMediaUrl =
+      directUri === null || environmentId === null
+        ? null
+        : resolveProtocolRelativeMediaUrl(directUri);
+    const trackerAssetUrl =
+      trackerMediaUrl !== null
+        ? issueTrackerAssetUrl(issueTrackers, URL.parse(trackerMediaUrl))
+        : null;
+    if (trackerAssetUrl !== null && trackerMediaUrl !== null && environmentId !== null) {
+      return (
+        <ChatMarkdownAssetImage
+          environmentId={environmentId}
+          resource={{ _tag: ISSUE_TRACKER_MEDIA_ASSET, url: trackerMediaUrl }}
+          alt={altText}
+          kind={kind}
+          copyMarkdown={copyMarkdown}
+          standalone={standalone}
+          className={className}
+          style={authoredSizeStyle}
+          imageProps={imageProps}
+          srcFragment={markdownImageSourceFragment(classifiedSrc)}
+          originalUrl={trackerMediaUrl}
+          framed={false}
+          fallbackSrc={trackerMediaUrl}
           onImageExpand={imageExpand}
         />
       );

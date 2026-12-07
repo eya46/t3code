@@ -15,7 +15,11 @@ const projectId = ProjectId.make("project-1");
 const forge = WorkflowForge.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
-      Layer.mock(IssueService.IssueService)({ comment: () => Effect.void }),
+      Layer.mock(IssueService.IssueService)({
+        comment: () => Effect.void,
+        trackerMediaUrl: () => Effect.succeed(null),
+        fetchTrackerMedia: () => Effect.succeed(null),
+      }),
       Layer.mock(PullRequestService.PullRequestService)({
         runAction: () => Effect.void as never,
         detail: () =>

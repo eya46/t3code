@@ -1,4 +1,5 @@
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
+import { parsePlaneWorkspaceAssetUrl } from "../shared/issueUrl.ts";
 
 type Child = DefaultTreeAdapterTypes.ChildNode;
 const escape = (value: string) => value.replace(/[\\`*_{}[\]<>#]/gu, "\\$&");
@@ -93,8 +94,8 @@ function markdown(node: Child, origin: string, depth: number): string {
       const url = src === undefined ? null : URL.parse(src, origin);
       if (!url || url.protocol !== "https:" || url.username || url.password) return alt;
       const target = url.href.replace(/[<>]/gu, (char) => encodeURIComponent(char));
-      const planeAsset = url.origin === origin && url.pathname.startsWith("/api/assets/");
-      return `${planeAsset ? "!" : ""}[${alt}](<${target}>)`;
+      const inline = url.origin === origin && parsePlaneWorkspaceAssetUrl(url) !== null;
+      return `${inline ? "!" : ""}[${alt}](<${target}>)`;
     }
     case "a": {
       const href = attr("href");

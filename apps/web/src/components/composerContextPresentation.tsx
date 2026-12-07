@@ -461,12 +461,15 @@ function PlaneWorkItemDetails({ record }: { record: ReviewCommentContext }) {
         </Button>
       ) : null}
       <div className="max-h-80 overflow-auto">
-        <ChatMarkdown text={record.text} cwd={undefined} />
+        <ChatMarkdown
+          text={record.text}
+          cwd={undefined}
+          {...(actions.environmentId ? { environmentId: actions.environmentId } : {})}
+        />
       </div>
     </div>
   );
 }
->>>>>>> a31bb0c5 (feat(issues): add Plane workflow filters and composer references)
 
 function ComposerReviewCommentDetails({ comment }: { comment: ReviewCommentContext }) {
   const messages = useMessages();

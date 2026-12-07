@@ -159,6 +159,8 @@ const makeHarness = Effect.fn("makeIssuesToolkitHarness")(function* (
       Layer.mock(IssueService.IssueService)({
         detail: () => Effect.succeed(detail),
         linkMetadata: () => Effect.succeed(detail),
+        trackerMediaUrl: () => Effect.succeed(null),
+        fetchTrackerMedia: () => Effect.succeed(null),
         projectScope: (projectId) =>
           Effect.succeed({
             projectId,
@@ -414,6 +416,8 @@ describe("issue toolkit handlers", () => {
         Layer.mock(IssueService.IssueService)({
           detail: () => Effect.succeed(lent),
           linkMetadata: () => Effect.succeed(lent),
+          trackerMediaUrl: () => Effect.succeed(null),
+          fetchTrackerMedia: () => Effect.succeed(null),
           resolveUrl: (url) =>
             Effect.succeed({
               projectId: ProjectId.make("other"),

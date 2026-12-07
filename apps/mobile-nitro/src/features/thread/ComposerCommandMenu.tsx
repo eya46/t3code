@@ -604,6 +604,8 @@ function groupLabel(
         : resolve(msg("Mentions"));
     case "pull-request":
       return resolve(msg("Pull requests"));
+    case "work-item":
+      return resolve(msg("Plane work items"));
   }
 }
 

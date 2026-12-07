@@ -4,6 +4,9 @@
  */
 import * as Schema from "effect/Schema";
 import type * as Effect from "effect/Effect";
+import type { HttpClientError } from "effect/http/HttpClientError";
+import type { HttpClientResponse } from "effect/http/HttpClientResponse";
+import type { Scope } from "effect/Scope";
 import type {
   IssueState,
   IssueCandidates,
@@ -212,6 +215,18 @@ export interface IssueTrackerApi {
   readonly listCandidates?: (
     input: IssueScopeTarget & { readonly query?: string | undefined },
   ) => Effect.Effect<IssueCandidates, IssueTrackerError>;
+
+  /**
+   * Null when `url` is not media this tracker keeps behind its credential, which a client cannot
+   * load itself, so it asks the server, whose driver fetches it. The file name is only a fallback
+   * for an upstream answer without a usable content type.
+   */
+  readonly mediaUrl?: (url: URL) => { readonly fileName: string } | null;
+  /** Resolves credentialed media and returns a response whose stream lives in the caller's scope. */
+  readonly fetchMedia?: (request: {
+    readonly url: string;
+    readonly headers: Readonly<Record<string, string | undefined>>;
+  }) => Effect.Effect<HttpClientResponse | null, HttpClientError, Scope>;
 }
 
 /** What a user saved to reach a standalone tracker: the secret, and the descriptor's fields. */

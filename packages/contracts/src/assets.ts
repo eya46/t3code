@@ -18,6 +18,9 @@ const ASSET_PATH_MAX_LENGTH = 1024;
  */
 export const SOURCE_CONTROL_MEDIA_ASSET = "github-media" as const;
 
+/** The wire tag of a standalone issue tracker's credentialed media. */
+export const ISSUE_TRACKER_MEDIA_ASSET = "issue-tracker-media" as const;
+
 export const NativeAppIconReference = Schema.Union([
   ToolActivityNativeAppReference,
   Schema.TaggedStruct("app-path", {
@@ -76,6 +79,10 @@ export const AssetResource = Schema.Union([
     cwd: TrimmedNonEmptyString.check(Schema.isMaxLength(ASSET_PATH_MAX_LENGTH)),
     url: TrimmedNonEmptyString.check(Schema.isMaxLength(2048)),
     repository: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(512))),
+  }),
+  // Media an issue tracker's API can resolve and its client cannot load directly.
+  Schema.TaggedStruct(ISSUE_TRACKER_MEDIA_ASSET, {
+    url: Schema.String.check(Schema.isMaxLength(2048)),
   }),
 ]);
 export type AssetResource = typeof AssetResource.Type;
@@ -332,6 +339,15 @@ export class AssetSourceControlMediaUrlValidationError extends Schema.TaggedErro
   }
 }
 
+export class AssetIssueTrackerMediaUrlValidationError extends Schema.TaggedError<AssetIssueTrackerMediaUrlValidationError>()(
+  "AssetIssueTrackerMediaUrlValidationError",
+  {},
+) {
+  override get message(): string {
+    return "Only media a connected issue tracker keeps behind a credential can be fetched with one.";
+  }
+}
+
 export const AssetAccessError = Schema.Union([
   AssetWorkspaceContextNotFoundError,
   AssetWorkspaceContextResolutionError,
@@ -346,6 +362,7 @@ export const AssetAccessError = Schema.Union([
   AssetProjectFaviconInspectionError,
   AssetProjectFaviconNotFoundError,
   AssetSourceControlMediaUrlValidationError,
+  AssetIssueTrackerMediaUrlValidationError,
   AssetSigningKeyLoadError,
 ]);
 export type AssetAccessError = typeof AssetAccessError.Type;

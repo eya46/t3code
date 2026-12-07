@@ -10,6 +10,9 @@ import * as Exit from "effect/Exit";
 import * as Hash from "effect/Hash";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import type { Scope } from "effect/Scope";
+import type { HttpClientError } from "effect/http/HttpClientError";
+import type { HttpClientResponse } from "effect/http/HttpClientResponse";
 import {
   IssueOperationError,
   IssueTrackerKind,
@@ -237,6 +240,13 @@ export class IssueService extends Context.Service<
       },
       IssueError
     >;
+    /** Null when `url` is not media a connected tracker keeps behind its credential. */
+    readonly trackerMediaUrl: (url: URL) => Effect.Effect<{ readonly fileName: string } | null>;
+    /** Resolves and streams an asset using an active tracker account. */
+    readonly fetchTrackerMedia: (request: {
+      readonly url: string;
+      readonly headers: Readonly<Record<string, string | undefined>>;
+    }) => Effect.Effect<HttpClientResponse | null, HttpClientError, Scope>;
   }
 >()("t3/issue/IssueService") {}
 
@@ -1088,6 +1098,37 @@ const make = Effect.gen(function* () {
     react: interactive(traced("react", react)),
     projectScope,
     resolveUrl,
+    trackerMediaUrl: Effect.fn("IssueService.trackerMediaUrl")(function* (url: URL) {
+      for (const tracker of yield* registry.standalone) {
+        const media = tracker.mediaUrl?.(url);
+        if (media) return media;
+      }
+      return null;
+    }),
+    fetchTrackerMedia: Effect.fn("IssueService.fetchTrackerMedia")(function* (request: {
+      readonly url: string;
+      readonly headers: Readonly<Record<string, string | undefined>>;
+    }) {
+      const target = URL.parse(request.url);
+      const standalone = yield* registry.standalone;
+      const tracker = target
+        ? standalone.find(
+            (candidate) => candidate.mediaUrl?.(target) && candidate.fetchMedia !== undefined,
+          )
+        : undefined;
+      if (tracker?.fetchMedia === undefined) return null;
+      const first = yield* tracker.fetchMedia(request);
+      if (first !== null) return first;
+      const accounts = yield* bindings.listAccounts.pipe(Effect.orElseSucceed(() => []));
+      for (const account of accounts) {
+        if (account.tracker !== tracker.kind) continue;
+        const fetchMedia = asIssueTrackerAccount(tracker, account.accountId).fetchMedia;
+        if (fetchMedia === undefined) continue;
+        const response = yield* fetchMedia(request);
+        if (response !== null) return response;
+      }
+      return null;
+    }),
   });
 });
 

@@ -19,6 +19,7 @@ import {
   DEFAULT_PLANE_ORIGIN,
   PLANE_KIND,
   parsePlaneIssueUrl,
+  parsePlaneWorkspaceAssetUrl,
   planeId,
   planeOrigin,
 } from "../shared/issueUrl.ts";
@@ -557,6 +558,11 @@ export const make = Effect.gen(function* () {
     getComments: Effect.fn("PlaneIssueTracker.getComments")(function* ({ scope, key, cursor }) {
       return yield* comments(yield* api.connection(), scope, key, cursor);
     }),
+    mediaUrl: (url) => {
+      const asset = url.origin === origin ? parsePlaneWorkspaceAssetUrl(url) : null;
+      return asset === null ? null : { fileName: `plane-asset-${asset.id}` };
+    },
+    fetchMedia: api.fetchMedia,
   };
   return tracker;
 });

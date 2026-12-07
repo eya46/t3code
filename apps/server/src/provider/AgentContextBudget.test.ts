@@ -77,7 +77,10 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(McpSignIn)({}),
   Layer.mock(TaskFolders)({}),
   Layer.mock(WorkspaceFolders)({}),
-  Layer.mock(IssueService)({}),
+  Layer.mock(IssueService)({
+    trackerMediaUrl: () => Effect.succeed(null),
+    fetchTrackerMedia: () => Effect.succeed(null),
+  }),
   Layer.mock(ManagedProjectFolders)({ namedProjectsRoot: "" }),
   Layer.mock(McpProviderSessions)({}),
   ThreadViewers.layer,

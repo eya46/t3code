@@ -10,7 +10,11 @@ import {
   LINEAR_KIND,
   parseLinearIssueUrl,
 } from "@t3tools/issue-tracker-linear/shared/issueUrl";
-import { PLANE_KIND, parsePlaneIssueUrl } from "@t3tools/issue-tracker-plane/shared/issueUrl";
+import {
+  PLANE_KIND,
+  parsePlaneIssueUrl,
+  parsePlaneWorkspaceAssetUrl,
+} from "@t3tools/issue-tracker-plane/shared/issueUrl";
 
 import { sourceControlClients } from "./sourceControlClients.ts";
 import type { EnvironmentProject } from "./state/shell.ts";
@@ -201,4 +205,35 @@ export function resolveIssueLinkTarget<Project extends LinkProject>(input: {
       key: link.key,
     },
   };
+}
+
+/**
+ * A markdown body names its tracker's media by absolute URL; what decides whether a client can
+ * load it is whether a connected account's tracker serves that host's credentialed asset route.
+ * Plane serves uploads only to a credential, so its `/api/assets/` links never load directly.
+ */
+export function issueTrackerAssetUrl(
+  trackers: IssueTrackerConnectionList | undefined,
+  url: URL | null,
+): IssueTrackerKind | null {
+  if (url === null || trackers === undefined) return null;
+  const asset = parsePlaneWorkspaceAssetUrl(url);
+  return asset !== null &&
+    [...trackers.trackers, ...(trackers.accounts ?? [])].some(
+      (connection) =>
+        connection.tracker === PLANE_KIND &&
+        connection.connected &&
+        connection.host === url.host &&
+        connection.workspace === asset.workspace,
+    )
+    ? PLANE_KIND
+    : null;
+}
+
+/** Cheap text probe that gates the connections read an image needs; T3's own asset URLs are relative. */
+const ISSUE_TRACKER_ASSET_HINT_PATTERN =
+  /(?:https:)?\/\/[^\s)<>"']+\/api\/assets\/v2\/workspaces\//iu;
+
+export function mayContainIssueTrackerAsset(text: string): boolean {
+  return ISSUE_TRACKER_ASSET_HINT_PATTERN.test(text);
 }

@@ -7,6 +7,7 @@ import {
   AssetAccessError,
   AssetCreateUrlInput,
   AssetPreviewTypeValidationError,
+  ISSUE_TRACKER_MEDIA_ASSET,
   SOURCE_CONTROL_MEDIA_ASSET,
   ThreadId,
   TurnItemId,
@@ -48,8 +49,12 @@ import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSour
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HttpClient from "effect/http/HttpClient";
 import * as BuiltInDrivers from "../sourceControl/builtInDrivers.ts";
+import * as IssueService from "../issue/IssueService.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
-import { sourceControlMediaResponse } from "./sourceControlMediaResponse.ts";
+import {
+  issueTrackerMediaResponse,
+  sourceControlMediaResponse,
+} from "./sourceControlMediaResponse.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -1589,6 +1594,49 @@ describe("AssetAccess", () => {
   );
 
   it.effect(
+    "signs a claimed issue image and streams it without persisting or caching the response",
+    () => {
+      const url = "https://plane.example.com/api/assets/v2/workspaces/team/chart/";
+      const resource = { _tag: ISSUE_TRACKER_MEDIA_ASSET, url } as const;
+      const trackerMediaUrl = (candidate: URL) =>
+        candidate.href === url ? Effect.succeed({ fileName: "chart" }) : Effect.succeed(null);
+      return Effect.gen(function* () {
+        const refused = yield* issueAssetUrl({
+          resource,
+          trackerMediaUrl: () => Effect.succeed(null),
+        }).pipe(Effect.flip);
+        expect(refused._tag).toBe("AssetIssueTrackerMediaUrlValidationError");
+
+        const minted = yield* issueAssetUrl({ resource, trackerMediaUrl });
+        const suffix = minted.relativeUrl.slice(`${ASSET_ROUTE_PREFIX}/`.length);
+        const separator = suffix.indexOf("/");
+        const asset = yield* resolveAsset(suffix.slice(0, separator), suffix.slice(separator + 1));
+        if (asset?.kind !== ISSUE_TRACKER_MEDIA_ASSET) throw new Error("Issue asset not resolved");
+        const response = HttpServerResponse.toWeb(
+          yield* issueTrackerMediaResponse(
+            asset,
+            { range: "bytes=0-2", cookie: "not forwarded" },
+            ({ url: target, headers }) => {
+              expect(target).toBe(url);
+              expect(headers).toEqual({ range: "bytes=0-2" });
+              return Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  HttpClientRequest.get(target),
+                  new Response("png", { status: 206, headers: { "content-type": "image/png" } }),
+                ),
+              );
+            },
+          ),
+        );
+        expect(response.status).toBe(206);
+        expect(response.headers.get("content-type")).toBe("image/png");
+        expect(response.headers.get("cache-control")).toBe("private, no-store");
+        expect(yield* Effect.promise(() => response.text())).toBe("png");
+      }).pipe(Effect.provide(layerTest));
+    },
+  );
+
+  it.effect(
     "forwards conditional validators and returns upstream 304 through the real GitHub and TanStack Source media drivers",
     () => {
       const seenRequests: Array<{
@@ -1896,6 +1944,10 @@ describe("AssetAccess", () => {
           Layer.mergeAll(
             layerTest,
             Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({}),
+            Layer.mock(IssueService.IssueService)({
+              trackerMediaUrl: () => Effect.succeed(null),
+              fetchTrackerMedia: () => Effect.succeed(null),
+            }),
             Layer.succeed(Clock.Clock, clock),
           ),
         );
@@ -1951,6 +2003,10 @@ describe("AssetAccess", () => {
             Layer.mergeAll(
               layerTest,
               Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({}),
+              Layer.mock(IssueService.IssueService)({
+                trackerMediaUrl: () => Effect.succeed(null),
+                fetchTrackerMedia: () => Effect.succeed(null),
+              }),
               Layer.succeed(Clock.Clock, clock),
             ),
           );
