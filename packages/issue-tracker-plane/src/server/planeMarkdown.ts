@@ -5,18 +5,21 @@ type Child = DefaultTreeAdapterTypes.ChildNode;
 const escape = (value: string) => value.replace(/[\\`*_{}[\]<>#]/gu, "\\$&");
 const block = (value: string) => `\n\n${value.trim()}\n\n`;
 
-function children(node: DefaultTreeAdapterTypes.Element, origin: string, depth: number) {
-  return node.childNodes.map((child) => markdown(child, origin, depth + 1)).join("");
+type MarkdownOptions = { origin: string; importedImage: (source: URL) => string | null };
+
+function children(node: DefaultTreeAdapterTypes.Element, options: MarkdownOptions, depth: number) {
+  return node.childNodes.map((child) => markdown(child, options, depth + 1)).join("");
 }
 
-function markdown(node: Child, origin: string, depth: number): string {
+function markdown(node: Child, options: MarkdownOptions, depth: number): string {
+  const { origin } = options;
   if (depth > 64) return "";
   if ("value" in node) return escape(node.value.replace(/\s+/gu, " "));
   if (!("tagName" in node)) return "";
   if (["script", "style", "object", "iframe", "video", "audio", "svg"].includes(node.tagName))
     return "";
   const attr = (name: string) => node.attrs.find((entry) => entry.name === name)?.value;
-  const content = children(node, origin, depth);
+  const content = children(node, options, depth);
   switch (node.tagName) {
     case "h1":
     case "h2":
@@ -62,7 +65,7 @@ function markdown(node: Child, origin: string, depth: number): string {
             const marker = node.tagName === "ol" ? `${index + 1}. ` : "- ";
             return (
               marker +
-              children(item, origin, depth + 1)
+              children(item, options, depth + 1)
                 .trim()
                 .replace(/\n(?!\n)/gu, `\n${" ".repeat(marker.length)}`)
             );
@@ -92,7 +95,10 @@ function markdown(node: Child, origin: string, depth: number): string {
       const alt = escape(attr("alt") || "Image");
       const src = attr("src");
       const url = src === undefined ? null : URL.parse(src, origin);
-      if (!url || url.protocol !== "https:" || url.username || url.password) return alt;
+      if (!url || url.username || url.password) return alt;
+      const imported = options.importedImage(url);
+      if (imported !== null) return `![${alt}](<${imported}>)`;
+      if (url.protocol !== "https:") return alt;
       const target = url.href.replace(/[<>]/gu, (char) => encodeURIComponent(char));
       const inline = url.origin === origin && parsePlaneWorkspaceAssetUrl(url) !== null;
       return `${inline ? "!" : ""}[${alt}](<${target}>)`;
@@ -109,9 +115,9 @@ function markdown(node: Child, origin: string, depth: number): string {
   }
 }
 
-export function planeMarkdown(html: string, origin: string): string {
+export function planeMarkdown(html: string, options: MarkdownOptions): string {
   return parseFragment(html, { scriptingEnabled: false })
-    .childNodes.map((node) => markdown(node, origin, 0))
+    .childNodes.map((node) => markdown(node, options, 0))
     .join("")
     .replace(/\n{3,}/gu, "\n\n")
     .trim();

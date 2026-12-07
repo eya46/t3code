@@ -562,6 +562,32 @@ export function chatMarkdownImageSources(markdown: string): Array<string> {
 
 const linkDestinationProcessor = unified().use(remarkParse).use(remarkKeepWindowsPaths);
 
+function markdownLinkLabel(node: RootContent): string {
+  return "value" in node
+    ? node.value
+    : "children" in node
+      ? node.children.map(markdownLinkLabel).join("")
+      : "";
+}
+
+export function positionedMarkdownLinks(markdown: string) {
+  const links: Array<{ start: number; end: number; url: string; label: string; image: boolean }> =
+    [];
+  const visit = (node: RootContent) => {
+    if (node.type === "link" || node.type === "image") {
+      const start = node.position?.start.offset;
+      const end = node.position?.end.offset;
+      if (start === undefined || end === undefined) return;
+      const label = node.type === "image" ? (node.alt ?? "") : markdownLinkLabel(node);
+      links.push({ start, end, url: node.url, label, image: node.type === "image" });
+    } else if ("children" in node) {
+      node.children.forEach(visit);
+    }
+  };
+  linkDestinationProcessor.parse(markdown).children.forEach(visit);
+  return links;
+}
+
 // An angle destination cannot hold an unescaped `<` or `>`, or end on a lone backslash.
 const ANGLE_DESTINATION_CONTENT = /^(?:[^\\<>]|\\.)*$/;
 

@@ -13,6 +13,8 @@ import {
 import {
   PLANE_KIND,
   parsePlaneIssueUrl,
+  parsePlaneImportedImageUrl,
+  parsePlaneAttachmentUrl,
   parsePlaneWorkspaceAssetUrl,
 } from "@t3tools/issue-tracker-plane/shared/issueUrl";
 
@@ -217,7 +219,7 @@ export function issueTrackerAssetUrl(
   url: URL | null,
 ): IssueTrackerKind | null {
   if (url === null || trackers === undefined) return null;
-  const asset = parsePlaneWorkspaceAssetUrl(url);
+  const asset = parsePlaneWorkspaceAssetUrl(url) ?? parsePlaneImportedImageUrl(url);
   return asset !== null &&
     [...trackers.trackers, ...(trackers.accounts ?? [])].some(
       (connection) =>
@@ -228,6 +230,14 @@ export function issueTrackerAssetUrl(
     )
     ? PLANE_KIND
     : null;
+}
+
+export function isPlaneComposerMediaUrl(url: URL, image: boolean): boolean {
+  return (
+    (image
+      ? (parsePlaneWorkspaceAssetUrl(url) ?? parsePlaneImportedImageUrl(url))
+      : parsePlaneAttachmentUrl(url)) !== null
+  );
 }
 
 /** Cheap text probe that gates the connections read an image needs; T3's own asset URLs are relative. */

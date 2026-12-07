@@ -1,4 +1,7 @@
 import { useNativeFileDrag } from "../useNativeFileDrag";
+import { ISSUE_TRACKER_MEDIA_ASSET } from "@t3tools/contracts";
+import { isPlaneComposerMediaUrl } from "@t3tools/client-runtime/issue-links";
+import { ChatMarkdownAssetImage } from "./chat/ChatMarkdownMedia";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { useAtomValue } from "@effect/atom-react";
 import { documentChipKindForFileName } from "~/pierre-icons";
@@ -670,6 +673,67 @@ function ComposerContextReferenceNodeView({ node, editor, getPos }: NodeViewProp
   );
 }
 
+const ComposerPlaneMediaExtension = Node.create({
+  name: "composer-plane-media",
+  group: "inline",
+  inline: true,
+  atom: true,
+  addAttributes() {
+    return {
+      url: { default: "" },
+      label: { default: "" },
+      image: { default: false },
+      source: { default: "" },
+    };
+  },
+  renderHTML({ node }) {
+    return ["span", {}, String(node.attrs.label)];
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(ComposerPlaneMediaNodeView);
+  },
+});
+
+function ComposerPlaneMediaNodeView({ node }: NodeViewProps) {
+  const { environmentId } = use(ComposerContextActionsContext);
+  const url = URL.parse(String(node.attrs.url));
+  const label = String(node.attrs.label);
+  const image = node.attrs.image === true;
+  return (
+    <NodeViewWrapper
+      as="span"
+      contentEditable={false}
+      className="inline-block max-w-full align-middle"
+    >
+      {url === null || !isPlaneComposerMediaUrl(url, image) ? (
+        label
+      ) : image ? (
+        environmentId ? (
+          <ChatMarkdownAssetImage
+            environmentId={environmentId}
+            resource={{ _tag: ISSUE_TRACKER_MEDIA_ASSET, url: url.href }}
+            alt={label}
+            copyMarkdown={String(node.attrs.source)}
+            standalone
+            framed={false}
+          />
+        ) : (
+          label
+        )
+      ) : (
+        <a
+          className="break-all text-primary underline"
+          href={url.href}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {label}
+        </a>
+      )}
+    </NodeViewWrapper>
+  );
+}
+
 /** Wait for a character after '- ' so task markers reach their input rule before becoming bullets. */
 function listMarkerInputRule(find: RegExp, listType: "bulletList" | "orderedList"): InputRule {
   return new InputRule({
@@ -1031,6 +1095,7 @@ function createComposerExtensions(richText: boolean) {
     ComposerModelExtension,
     ComposerCitationExtension,
     ComposerContextReferenceExtension,
+    ComposerPlaneMediaExtension,
     ComposerChipSelectionExtension,
     ...(richText
       ? [

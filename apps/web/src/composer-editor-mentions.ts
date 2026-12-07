@@ -7,6 +7,11 @@ import {
   composerMathRanges,
   type ComposerInlineToken,
 } from "@t3tools/shared/composerInlineTokens";
+import { positionedMarkdownLinks } from "@t3tools/shared/markdownPipeline";
+import {
+  isPlaneComposerMediaUrl,
+  mayContainIssueTrackerAsset,
+} from "@t3tools/client-runtime/issue-links";
 import { markdownMathRanges } from "~/markdown/wordsHast";
 
 export type ComposerPromptSegment =
@@ -33,6 +38,13 @@ export type ComposerPromptSegment =
   | {
       type: "citation";
       citation: AssistantCitation;
+      source: string;
+    }
+  | {
+      type: "plane-media";
+      url: string;
+      label: string;
+      image: boolean;
       source: string;
     }
   | {
@@ -107,12 +119,22 @@ export function collectComposerPromptInlineTokens(text: string) {
       : [...inlineTokens, ...models].sort((left, right) => left.start - right.start);
   const citations = collectAssistantCitations(text);
   const references = collectComposerContextReferences(text);
-  if (citations.length === 0 && references.length === 0) return tokens;
+  const media = mayContainIssueTrackerAsset(text)
+    ? positionedMarkdownLinks(text).flatMap((link) => {
+        const url = URL.parse(link.url);
+        if (url === null || !isPlaneComposerMediaUrl(url, link.image)) return [];
+        return [
+          { ...link, type: "plane-media" as const, source: text.slice(link.start, link.end) },
+        ];
+      })
+    : [];
+  if (citations.length === 0 && references.length === 0 && media.length === 0) return tokens;
 
   // An unfinished @ mention can otherwise consume the start of a link label.
   const links = [
     ...citations.map((match) => ({ ...match, type: "citation" as const })),
     ...references.map((match) => ({ ...match, type: "context-reference" as const })),
+    ...media,
   ];
   return [
     ...tokens.filter(
@@ -141,6 +163,14 @@ function splitPromptTextIntoComposerSegments(text: string): ComposerPromptSegmen
 
     if (match.type === "citation") {
       segments.push({ type: "citation", citation: match.citation, source: match.source });
+    } else if (match.type === "plane-media") {
+      segments.push({
+        type: match.type,
+        url: match.url,
+        label: match.label,
+        image: match.image,
+        source: match.source,
+      });
     } else if (match.type === "context-reference") {
       segments.push({
         type: "context-reference",

@@ -11,7 +11,9 @@ import {
 import * as IssueTrackerHost from "@t3tools/source-control-core/server/IssueTrackerHost";
 import {
   PLANE_KIND,
+  parsePlaneImportedImageUrl,
   parsePlaneWorkspaceAssetUrl,
+  planeImportedImageReference,
   planeOrigin,
   planeSlug,
 } from "../shared/issueUrl.ts";
@@ -30,7 +32,10 @@ export function error(operation: string, reason: IssueTrackerError["reason"], de
 
 type Connection = { readonly origin: string; readonly slug: string; readonly token: string };
 
-export const make = Effect.fn("PlaneApi.make")(function* (allowedOrigin: string | null) {
+export const make = Effect.fn("PlaneApi.make")(function* (
+  allowedOrigin: string | null,
+  imageBase: URL | null,
+) {
   const host = yield* IssueTrackerHost.IssueTrackerHost;
   const http = yield* HttpClient.HttpClient;
   const connection = Effect.fn("PlaneApi.connection")(function* (
@@ -125,6 +130,34 @@ export const make = Effect.fn("PlaneApi.make")(function* (allowedOrigin: string 
     return { rows: rows(results), next };
   });
 
+  const importedImageAllowed = (source: URL) =>
+    imageBase !== null &&
+    source.origin === imageBase.origin &&
+    source.pathname.startsWith(imageBase.pathname) &&
+    !source.username &&
+    !source.password &&
+    !source.search &&
+    !source.hash &&
+    !/%(?:2e|2f|5c|25)/iu.test(source.pathname);
+  const importedImage = (conn: Connection, source: URL) =>
+    importedImageAllowed(source)
+      ? planeImportedImageReference(conn.origin, conn.slug, source)
+      : null;
+  const resolveMedia = (url: URL) => {
+    if (url.origin !== allowedOrigin) return null;
+    const imported = parsePlaneImportedImageUrl(url);
+    if (imported !== null && importedImageAllowed(imported.source)) {
+      return {
+        ...imported,
+        kind: "imported" as const,
+        fileName: imported.source.pathname.split("/").at(-1) || "image",
+      };
+    }
+    const asset = parsePlaneWorkspaceAssetUrl(url);
+    return asset === null
+      ? null
+      : { ...asset, kind: "asset" as const, fileName: `plane-asset-${asset.id}` };
+  };
   const mediaHttp = HttpClient.withScope(http);
   const fetchMedia: (request: {
     readonly url: string;
@@ -133,19 +166,24 @@ export const make = Effect.fn("PlaneApi.make")(function* (allowedOrigin: string 
     "PlaneApi.fetchMedia",
   )(function* (request) {
     const target = URL.parse(request.url);
-    const asset = target === null ? null : parsePlaneWorkspaceAssetUrl(target);
-    if (target === null || asset === null || target.origin !== allowedOrigin) return null;
+    const asset = target === null ? null : resolveMedia(target);
+    if (asset === null) return null;
     const conn = yield* connection().pipe(Effect.orElseSucceed(() => null));
     if (conn === null || asset.workspace !== conn.slug) return null;
 
     // The Markdown URL is a dashboard route that needs a session cookie. The public API returns
     // a presigned URL for the same upload using the workspace's API key.
-    const metadata = yield* get(conn, "getAsset", ["assets", asset.id]).pipe(
-      Effect.orElseSucceed(() => null),
-    );
-    const storageUrl = URL.parse(string(row(metadata)["asset_url"]));
-    if (storageUrl?.protocol !== "https:" || storageUrl.username || storageUrl.password)
-      return null;
+    let storageUrl: URL;
+    if (asset.kind === "imported") {
+      storageUrl = asset.source;
+    } else {
+      const metadata = yield* get(conn, "getAsset", ["assets", asset.id]).pipe(
+        Effect.orElseSucceed(() => null),
+      );
+      const signed = URL.parse(string(row(metadata)["asset_url"]));
+      if (signed?.protocol !== "https:" || signed.username || signed.password) return null;
+      storageUrl = signed;
+    }
 
     return yield* mediaHttp
       .execute(
@@ -162,5 +200,5 @@ export const make = Effect.fn("PlaneApi.make")(function* (allowedOrigin: string 
       );
   });
 
-  return { connection, get, page, fetchMedia };
+  return { connection, get, page, importedImage, resolveMedia, fetchMedia };
 });

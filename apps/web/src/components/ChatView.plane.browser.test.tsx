@@ -52,8 +52,11 @@ it("searches the bound Plane project and expands a picked reference into the dra
   const scope = "aaaaaaaa-0000-0000-0000-000000000001";
   const key = "bbbbbbbb-0000-0000-0000-000000000001";
   const host = "plane.example.com";
-  const image = `https://${host}/api/assets/v2/workspaces/team/dddddddd-0000-0000-0000-000000000001/`;
-  const signedImage = "/api/assets/test-signed/plane-screenshot.png";
+  const source = "http://storage.invalid:9000/public/screenshots/chart.png";
+  const image = `https://${host}/api/assets/v2/workspaces/team/external-image/${encodeURIComponent(source)}`;
+  const signedImage =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jAxoAAAAASUVORK5CYII=";
+  const attachment = `https://${host}/api/assets/v2/workspaces/team/projects/${scope}/issues/${key}/attachments/dddddddd-0000-0000-0000-000000000002/`;
   const createAssetUrl = vi.fn((_input: AssetCreateUrlInput) =>
     Effect.succeed({
       relativeUrl: signedImage,
@@ -146,7 +149,7 @@ it("searches the bound Plane project and expands a picked reference into the dra
         assignees: false,
       },
       states: [],
-      body: `Add XLSX support.\n\n![Work item screenshot](${image})`,
+      body: `Add XLSX support.\n\n![Work item screenshot](<${image}>)\n\n## Attachments\n\n- [Export.xlsx](<${attachment}>)`,
       comments: [],
       commentsCursor: null,
       events: [],
@@ -192,6 +195,13 @@ it("searches the bound Plane project and expands a picked reference into the dra
       resource: { _tag: ISSUE_TRACKER_MEDIA_ASSET, url: image },
     }),
   );
+  await expect
+    .element(page.getByRole("link", { name: "Export.xlsx" }))
+    .toHaveAttribute("href", attachment);
+  await vi.waitFor(() => {
+    const img = page.getByAltText("Work item screenshot").element();
+    expect((img as HTMLImageElement).naturalWidth).toBeGreaterThan(0);
+  });
   await userEvent.click(page.getByRole("button", { name: "Expand into draft" }));
   await vi.waitFor(() => expect(editor.element().textContent).toContain("Check this"));
   await expect
@@ -199,4 +209,11 @@ it("searches the bound Plane project and expands a picked reference into the dra
     .toBeVisible();
   await expect.element(editor.getByText("Add XLSX support.", { exact: true })).toBeVisible();
   await expect.element(chip).not.toBeInTheDocument();
+  await expect
+    .element(editor.getByRole("link", { name: "Export.xlsx" }))
+    .toHaveAttribute("href", attachment);
+  await vi.waitFor(() => {
+    const img = editor.getByAltText("Work item screenshot").element();
+    expect((img as HTMLImageElement).naturalWidth).toBeGreaterThan(0);
+  });
 });

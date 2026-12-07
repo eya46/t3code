@@ -19,7 +19,6 @@ import {
   DEFAULT_PLANE_ORIGIN,
   PLANE_KIND,
   parsePlaneIssueUrl,
-  parsePlaneWorkspaceAssetUrl,
   planeId,
   planeOrigin,
 } from "../shared/issueUrl.ts";
@@ -155,7 +154,25 @@ export const make = Effect.gen(function* () {
   );
   const origin = planeOrigin(site);
   const displayOrigin = origin ?? DEFAULT_PLANE_ORIGIN;
-  const api = yield* PlaneApi.make(origin);
+  const imageBase = URL.parse(
+    yield* Config.String("T3CODE_PLANE_IMAGE_BASE_URL").pipe(
+      Config.withDefault(""),
+      Effect.orElseSucceed(() => ""),
+    ),
+  );
+  const api = yield* PlaneApi.make(
+    origin,
+    imageBase &&
+      ["http:", "https:"].includes(imageBase.protocol) &&
+      imageBase.pathname.endsWith("/") &&
+      imageBase.pathname !== "/" &&
+      !imageBase.username &&
+      !imageBase.password &&
+      !imageBase.search &&
+      !imageBase.hash
+      ? imageBase
+      : null,
+  );
   const standalone: StandaloneIssueTrackerDescriptor = {
     tracker: PLANE_KIND,
     displayName: "Plane",
@@ -171,6 +188,11 @@ export const make = Effect.gen(function* () {
     },
   };
   type Connection = Effect.Success<ReturnType<typeof api.connection>>;
+  const renderMarkdown = (html: string, conn: Connection) =>
+    planeMarkdown(html, {
+      origin: conn.origin,
+      importedImage: (source) => api.importedImage(conn, source),
+    });
   const viewer = Effect.fn("PlaneIssueTracker.viewer")(function* (conn: Connection) {
     const account = actor(yield* api.get(conn, "getViewer", ["users", "me"], {}, true));
     return (
@@ -236,10 +258,7 @@ export const make = Effect.gen(function* () {
                 id,
                 createdAt,
                 author: actor(comment["actor"] ?? comment["created_by"]),
-                body: planeMarkdown(
-                  string(comment["comment_html"] ?? comment["comment"]),
-                  conn.origin,
-                ),
+                body: renderMarkdown(string(comment["comment_html"] ?? comment["comment"]), conn),
                 url: null,
               },
             ];
@@ -514,13 +533,10 @@ export const make = Effect.gen(function* () {
       );
       if (summary === null || summary.key !== key.toLowerCase())
         return yield* error("getIssue", "failed", "Plane did not return the requested work item.");
-      const body = planeMarkdown(
-        string(item["description_html"] ?? item["description"]),
-        conn.origin,
-      );
-      const criteria = planeMarkdown(
+      const body = renderMarkdown(string(item["description_html"] ?? item["description"]), conn);
+      const criteria = renderMarkdown(
         string(item["acceptance_criteria_html"] ?? item["acceptance_criteria"]),
-        conn.origin,
+        conn,
       );
       const links = Option.getOrElse(related, () => []);
       const conversation = Option.getOrUndefined(discussion);
@@ -559,8 +575,8 @@ export const make = Effect.gen(function* () {
       return yield* comments(yield* api.connection(), scope, key, cursor);
     }),
     mediaUrl: (url) => {
-      const asset = url.origin === origin ? parsePlaneWorkspaceAssetUrl(url) : null;
-      return asset === null ? null : { fileName: `plane-asset-${asset.id}` };
+      const asset = api.resolveMedia(url);
+      return asset === null ? null : { fileName: asset.fileName };
     },
     fetchMedia: api.fetchMedia,
   };

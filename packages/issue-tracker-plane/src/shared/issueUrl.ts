@@ -19,6 +19,54 @@ export function planeOrigin(value: string): string | null {
     : null;
 }
 
+const PLANE_ASSET_PATH = "/api/assets/v2/workspaces/";
+
+export function planeImportedImageReference(origin: string, workspace: string, source: URL) {
+  return `${origin}${PLANE_ASSET_PATH}${workspace}/external-image/${encodeURIComponent(source.href)}`;
+}
+
+export function parsePlaneImportedImageUrl(url: URL) {
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
+    return null;
+  const match = /^\/api\/assets\/v2\/workspaces\/([^/]+)\/external-image\/([^/]+)$/u.exec(
+    url.pathname,
+  );
+  if (!match || !planeSlug(match[1]!)) return null;
+  try {
+    const source = URL.parse(decodeURIComponent(match[2]!));
+    return source &&
+      ["http:", "https:"].includes(source.protocol) &&
+      !source.username &&
+      !source.password &&
+      !source.search &&
+      !source.hash
+      ? { workspace: match[1]!, source }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parsePlaneAttachmentUrl(url: URL) {
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
+    return null;
+  const match =
+    /^\/api\/assets\/v2\/workspaces\/([^/]+)\/projects\/([^/]+)\/issues\/([^/]+)\/attachments\/([^/]+)\/?$/u.exec(
+      url.pathname,
+    );
+  const [, workspace, project, issue, id] = match ?? [];
+  return workspace &&
+    planeSlug(workspace) &&
+    project &&
+    planeId(project) &&
+    issue &&
+    planeId(issue) &&
+    id &&
+    planeId(id)
+    ? { workspace }
+    : null;
+}
+
 export function parsePlaneWorkspaceAssetUrl(url: URL) {
   if (url.protocol !== "https:" || url.username || url.password || url.search) return null;
   const match =
