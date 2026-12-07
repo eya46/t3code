@@ -134,6 +134,7 @@ import {
   FilesystemBrowseError,
   AssetWorkspaceContextNotFoundError,
   AssetWorkspaceContextResolutionError,
+  ISSUE_TRACKER_MEDIA_ASSET,
   SOURCE_CONTROL_MEDIA_ASSET,
   ChatAttachmentId,
   PersistChatAttachmentsError,
@@ -4735,6 +4736,12 @@ const layerWsRpc = (
             /* Request instrumentation already owns the span; keep this helper in that context. */
             Effect.fnUntraced(function* (input) {
               const path = yield* Path.Path;
+              if (input.resource._tag === ISSUE_TRACKER_MEDIA_ASSET) {
+                return yield* issueAssetUrl({
+                  resource: input.resource,
+                  trackerMediaUrl: issues.trackerMediaUrl,
+                });
+              }
               if (
                 input.resource._tag === "attachment" ||
                 input.resource._tag === "native-app-icon" ||

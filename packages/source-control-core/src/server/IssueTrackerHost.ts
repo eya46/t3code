@@ -48,9 +48,9 @@ export function asIssueTrackerAccount(
     setReaction,
     listTemplates,
     listCandidates,
+    fetchMedia,
   } = api;
-  // Every key is required here, so a method added to IssueTrackerApi fails to compile until it
-  // is wrapped instead of silently running as the first account.
+  // Every key is required here so a new API method must be accounted for.
   const wrapped: { readonly [K in keyof IssueTrackerApi]-?: IssueTrackerApi[K] | undefined } = {
     kind: api.kind,
     capabilities: api.capabilities,
@@ -67,6 +67,8 @@ export function asIssueTrackerAccount(
     setReaction: setReaction && ((input) => as(setReaction(input))),
     listTemplates: listTemplates && ((input) => as(listTemplates(input))),
     listCandidates: listCandidates && ((input) => as(listCandidates(input))),
+    mediaUrl: api.mediaUrl,
+    fetchMedia: fetchMedia && ((input) => as(fetchMedia(input))),
   };
   return Object.fromEntries(
     Object.entries(wrapped).filter(([, value]) => value !== undefined),
