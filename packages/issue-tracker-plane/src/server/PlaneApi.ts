@@ -1,12 +1,20 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import type { Scope } from "effect/Scope";
+import type { HttpClientError } from "effect/http/HttpClientError";
+import type { HttpClientResponse } from "effect/http/HttpClientResponse";
 import { FetchHttpClient, Headers, HttpClient, HttpClientRequest } from "effect/http";
 import {
   IssueTrackerError,
   type IssueTrackerCredential,
 } from "@t3tools/source-control-core/server/IssueTracker";
 import * as IssueTrackerHost from "@t3tools/source-control-core/server/IssueTrackerHost";
-import { PLANE_KIND, planeOrigin, planeSlug } from "../shared/issueUrl.ts";
+import {
+  PLANE_KIND,
+  parsePlaneWorkspaceAssetUrl,
+  planeOrigin,
+  planeSlug,
+} from "../shared/issueUrl.ts";
 
 export const row = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -117,5 +125,42 @@ export const make = Effect.fn("PlaneApi.make")(function* (allowedOrigin: string 
     return { rows: rows(results), next };
   });
 
-  return { connection, get, page };
+  const mediaHttp = HttpClient.withScope(http);
+  const fetchMedia: (request: {
+    readonly url: string;
+    readonly headers: Readonly<Record<string, string | undefined>>;
+  }) => Effect.Effect<HttpClientResponse | null, HttpClientError, Scope> = Effect.fn(
+    "PlaneApi.fetchMedia",
+  )(function* (request) {
+    const target = URL.parse(request.url);
+    const asset = target === null ? null : parsePlaneWorkspaceAssetUrl(target);
+    if (target === null || asset === null || target.origin !== allowedOrigin) return null;
+    const conn = yield* connection().pipe(Effect.orElseSucceed(() => null));
+    if (conn === null || asset.workspace !== conn.slug) return null;
+
+    // The Markdown URL is a dashboard route that needs a session cookie. The public API returns
+    // a presigned URL for the same upload using the workspace's API key.
+    const metadata = yield* get(conn, "getAsset", ["assets", asset.id]).pipe(
+      Effect.orElseSucceed(() => null),
+    );
+    const storageUrl = URL.parse(string(row(metadata)["asset_url"]));
+    if (storageUrl?.protocol !== "https:" || storageUrl.username || storageUrl.password)
+      return null;
+
+    return yield* mediaHttp
+      .execute(
+        HttpClientRequest.get(storageUrl, {
+          headers: { ...request.headers, "accept-encoding": "identity" },
+        }),
+      )
+      .pipe(
+        Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+        // A presigned URL's query string is a bearer capability.
+        Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
+        Effect.timeoutOption("12 seconds"),
+        Effect.map(Option.getOrNull),
+      );
+  });
+
+  return { connection, get, page, fetchMedia };
 });

@@ -19,6 +19,25 @@ export function planeOrigin(value: string): string | null {
     : null;
 }
 
+export function parsePlaneWorkspaceAssetUrl(url: URL) {
+  if (url.protocol !== "https:" || url.username || url.password || url.search) return null;
+  const match =
+    /^\/api\/assets\/v2\/workspaces\/([^/]+)\/(?:projects\/([^/]+)\/)?([^/]+)\/?$/u.exec(
+      url.pathname,
+    );
+  const [, workspace, project, id] = match ?? [];
+  if (
+    !workspace ||
+    !planeSlug(workspace) ||
+    (project && !planeId(project)) ||
+    !id ||
+    !planeId(id)
+  ) {
+    return null;
+  }
+  return { workspace, id };
+}
+
 export function parsePlaneIssueUrl(url: URL, origin: string) {
   if (url.origin !== origin || url.username || url.password) return null;
   const [, workspace, resource, project, issueResource, key, ...rest] = url.pathname.split("/");

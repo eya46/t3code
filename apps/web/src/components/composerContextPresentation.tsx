@@ -499,7 +499,11 @@ function PlaneWorkItemDetails({ record }: { record: ReviewCommentContext }) {
         </Button>
       ) : null}
       <div className="max-h-80 overflow-auto">
-        <ChatMarkdown text={record.text} cwd={undefined} />
+        <ChatMarkdown
+          text={record.text}
+          cwd={undefined}
+          {...(actions.environmentId ? { environmentId: actions.environmentId } : {})}
+        />
       </div>
     </div>
   );

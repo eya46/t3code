@@ -27,8 +27,7 @@ const issue = {
   created_at: "2026-12-01T14:20:00Z",
   updated_at: "2026-12-04T10:12:00Z",
   state: { name: "Review", group: "started" },
-  description_html:
-    "<p>Export &amp; verify.</p><h2>Acceptance criteria</h2><ul><li>Readable <strong>XLSX</strong></li></ul><a href='javascript:alert(1)'>No script link</a><img src='/api/assets/v2/workspaces/team/chart/' alt='Chart'><img src='https://media.invalid/a.png' alt='External image'>",
+  description_html: `<p>Export &amp; verify.</p><h2>Acceptance criteria</h2><ul><li>Readable <strong>XLSX</strong></li></ul><a href='javascript:alert(1)'>No script link</a><img src='/api/assets/v2/workspaces/team/${ATTACHMENT}/' alt='Chart'><img src='https://media.invalid/a.png' alt='External image'>`,
 };
 const project = { id: PROJECT, name: "Reports", identifier: "RPT" };
 const page = (results: unknown[], next: string | null = null) => ({
@@ -37,7 +36,7 @@ const page = (results: unknown[], next: string | null = null) => ({
   next_cursor: next,
 });
 
-function setup(respond: (url: URL) => Response) {
+function setup(respond: (url: URL, headers: Headers.Headers) => Response) {
   const calls: URL[] = [];
   const http = HttpClient.make((req) =>
     Effect.withFiber((fiber) =>
@@ -47,16 +46,19 @@ function setup(respond: (url: URL) => Response) {
           if (typeof value === "string") url.searchParams.append(name, value);
         }
         calls.push(url);
-        expect(url.origin).toBe(ORIGIN);
         expect(req.method).toBe("GET");
-        expect(req.headers["x-api-key"]).toBe(KEY);
         expect(Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit)?.redirect).toBe(
           "error",
         );
-        expect(Context.getOrUndefined(fiber.context, Headers.CurrentRedactedNames)).toContain(
-          "x-api-key",
-        );
-        return HttpClientResponse.fromWeb(req, respond(url));
+        if (url.origin === ORIGIN) {
+          expect(req.headers["x-api-key"]).toBe(KEY);
+          expect(Context.getOrUndefined(fiber.context, Headers.CurrentRedactedNames)).toContain(
+            "x-api-key",
+          );
+        } else {
+          expect(req.headers["x-api-key"]).toBeUndefined();
+        }
+        return HttpClientResponse.fromWeb(req, respond(url, req.headers));
       }),
     ),
   );
@@ -81,6 +83,41 @@ const json = (value: unknown) => Response.json(value);
 const missing = () => new Response(null, { status: 404 });
 
 describe("Plane tracker", () => {
+  it.effect("reads a dashboard image through Plane's public API and does not forward its key", () =>
+    Effect.gen(function* () {
+      const metadata = `${ORIGIN}/api/v1/workspaces/team/assets/${ATTACHMENT}/`;
+      const storage = "https://storage.invalid/asset?signature=test";
+      const { tracker, calls } = setup((url, headers) => {
+        if (url.href === metadata) {
+          expect(headers.range).toBeUndefined();
+          return json({ asset_url: storage });
+        }
+        if (url.href !== storage) return missing();
+        expect(headers.range).toBe("bytes=0-2");
+        return new Response("png", { status: 206, headers: { "content-type": "image/png" } });
+      });
+      const api = yield* tracker;
+      const path = `/api/assets/v2/workspaces/team/projects/${PROJECT}/${ATTACHMENT}/`;
+      expect(api.mediaUrl?.(new URL(`${ORIGIN}${path}`))?.fileName).toContain(ATTACHMENT);
+      for (const url of [
+        `https://other.invalid${path}`,
+        `http://plane.example.com${path}`,
+        `${ORIGIN}${path.replace("/team/", "/other/")}`,
+        `${ORIGIN}${path}?ignored=1`,
+      ]) {
+        expect(yield* api.fetchMedia!({ url, headers: {} })).toBeNull();
+      }
+      expect(calls).toEqual([]);
+      const response = yield* api.fetchMedia!({
+        url: `${ORIGIN}${path}`,
+        headers: { range: "bytes=0-2" },
+      });
+      expect(response?.status).toBe(206);
+      expect(yield* response!.text).toBe("png");
+      expect(calls.map((url) => url.href)).toEqual([metadata, storage]);
+    }),
+  );
+
   it.effect(
     "probes the configured site and returns project UUIDs across pages, not their names",
     () =>
@@ -297,7 +334,10 @@ describe("Plane tracker", () => {
         expect(detail.body).toContain("## Acceptance criteria");
         expect(detail.body).toContain("- Readable **XLSX**");
         expect(detail.body).toContain(`/team/projects/${OTHER_PROJECT}/issues/${RELATED}`);
-        expect(detail.body).toContain(`![Chart](<${ORIGIN}/api/assets/v2/workspaces/team/chart/>)`);
+        expect(detail.body).toContain(
+          `![Chart](<${ORIGIN}/api/assets/v2/workspaces/team/${ATTACHMENT}/>)`,
+        );
+        expect(detail.body).toContain("[External image](<https://media.invalid/a.png>)");
         expect(detail.body).toContain(
           `[Export.xlsx](<${ORIGIN}/api/assets/v2/workspaces/team/projects/${PROJECT}/issues/${ISSUE}/attachments/${ATTACHMENT}/>)`,
         );
