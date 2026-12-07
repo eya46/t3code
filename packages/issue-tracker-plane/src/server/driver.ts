@@ -295,6 +295,21 @@ export const make = Effect.gen(function* () {
       .slice(0, 100);
   });
 
+  const getByDisplayKey = Effect.fn("PlaneIssueTracker.getByDisplayKey")(function* (
+    conn: Connection,
+    operation: string,
+    key: string,
+    query: Readonly<Record<string, string>>,
+  ) {
+    return yield* api.get(conn, operation, ["work-items", key], query).pipe(
+      Effect.catchIf(
+        (failure) => failure.reason === "not-found",
+        () => api.get(conn, operation, ["issues", key], query),
+      ),
+      Effect.map(row),
+    );
+  });
+
   const searchItems = Effect.fn("PlaneIssueTracker.searchItems")(function* (
     conn: Connection,
     scope: string,
@@ -307,19 +322,16 @@ export const make = Effect.gen(function* () {
     if (!prefixed && /^[a-z][a-z0-9]*-\d+$/iu.test(search)) return [];
     const term = prefixed ? search.slice(prefix.length).trim() || code : search;
     if (prefixed && /^\d+$/u.test(term)) {
-      const identifier = `${code}-${term}`;
-      const fields = { expand: EXPAND, fields: SUMMARY_FIELDS };
-      const detail = yield* api.get(conn, "searchIssues", ["work-items", identifier], fields).pipe(
-        Effect.catchIf(
-          (failure) => failure.reason === "not-found",
-          () => api.get(conn, "searchIssues", ["issues", identifier], fields),
-        ),
+      const item = yield* getByDisplayKey(conn, "searchIssues", `${code}-${term}`, {
+        expand: EXPAND,
+        fields: SUMMARY_FIELDS,
+      }).pipe(
         Effect.catchIf(
           (failure) => failure.reason === "not-found",
           () => Effect.succeed(null),
         ),
       );
-      return detail === null ? [] : [row(detail)];
+      return item === null ? [] : [item];
     }
     const params = { search: term, project_id: scope, limit: String(Math.min(limit, 30)) };
     const response = yield* api.get(conn, "searchIssues", ["work-items", "search"], params).pipe(
@@ -508,6 +520,25 @@ export const make = Effect.gen(function* () {
         cursor = page.next;
       }
       return { items: [], nextCursor: null, workflowStates };
+    }),
+    resolveDisplayKey: Effect.fn("PlaneIssueTracker.resolveDisplayKey")(function* ({ key }) {
+      const displayKey = key.trim().replace(/^\?/u, "").toUpperCase();
+      const sequence = /^[^/\\\r\n-]{1,12}-(\d+)$/u.exec(displayKey)?.[1];
+      if (sequence === undefined) return null;
+      const conn = yield* api.connection();
+      const item = yield* getByDisplayKey(conn, "resolveDisplayKey", displayKey, {
+        fields: "id,project,sequence_id",
+      });
+      const id = string(item["id"]).toLowerCase();
+      const scope = string(item["project"]).toLowerCase();
+      if (!planeId(id) || !planeId(scope) || String(item["sequence_id"]) !== sequence) {
+        return yield* error(
+          "resolveDisplayKey",
+          "not-found",
+          "Plane did not return an exact match for this issue key. Use the full issue URL.",
+        );
+      }
+      return { scope, key: id };
     }),
     getIssue: Effect.fn("PlaneIssueTracker.getIssue")(function* ({ scope, key }) {
       if (!planeId(scope) || !planeId(key))

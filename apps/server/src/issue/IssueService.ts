@@ -223,6 +223,11 @@ export class IssueService extends Context.Service<
       projectId: ProjectId,
       select?: { readonly key?: string | undefined; readonly scope?: string | undefined },
     ) => Effect.Effect<IssueScopeRef & { readonly host: string }, IssueError>;
+    /** Resolves a key against the project's bound tracker and returns the canonical reference. */
+    readonly resolveKey: (
+      projectId: ProjectId,
+      key: string,
+    ) => Effect.Effect<IssueRef & { readonly host: string }, IssueError>;
     /**
      * Resolve through a matching project, preferring `preferredProjectId`; other scopes are read-only.
      * A standalone link with no project bound to its tracker resolves through `preferredProjectId`,
@@ -899,9 +904,10 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  const projectScope: IssueService["Service"]["projectScope"] = Effect.fn(
-    "IssueService.projectScope",
-  )(function* (projectId, select) {
+  const selectProjectScope = Effect.fn("IssueService.selectProjectScope")(function* (
+    projectId: ProjectId,
+    select?: { readonly key?: string | undefined; readonly scope?: string | undefined },
+  ) {
     const { supported } = yield* listProjects({ projectId });
     if (supported.length === 0) {
       return yield* new IssueUnavailableError({ reason: "tracker-unsupported" });
@@ -920,8 +926,46 @@ const make = Effect.gen(function* () {
         detail: `This project does not track ${select?.scope?.trim()}. Use one of: ${[...new Set(supported.map((candidate) => candidate.scope))].join(", ")}.`,
       });
     }
+    return { own, supported };
+  });
+
+  const projectScope: IssueService["Service"]["projectScope"] = Effect.fn(
+    "IssueService.projectScope",
+  )(function* (projectId, select) {
+    const { own } = yield* selectProjectScope(projectId, select);
     return { projectId, tracker: own.tracker, host: own.host, scope: own.scope };
   });
+
+  const resolveKey: IssueService["Service"]["resolveKey"] = Effect.fn("IssueService.resolveKey")(
+    function* (projectId, key) {
+      const { own, supported } = yield* selectProjectScope(projectId, { key });
+      const { tracker, host, scope, accountId } = own;
+      const resolveDisplayKey = own.api.resolveDisplayKey;
+      const resolved =
+        resolveDisplayKey === undefined
+          ? null
+          : yield* resolveDisplayKey({ cwd: own.project.workspaceRoot, host, key }).pipe(
+              Effect.mapError(toIssueError("resolveKey")),
+            );
+      if (resolved === null) return { projectId, tracker, host, scope, key };
+      const binding = supported.find(
+        (candidate) =>
+          candidate.tracker === tracker &&
+          candidate.host === host &&
+          candidate.accountId === accountId &&
+          candidate.scope.toLowerCase() === resolved.scope.toLowerCase(),
+      );
+      if (binding === undefined) {
+        return yield* new IssueOperationError({
+          operation: "resolveKey",
+          reason: "not-found",
+          detail:
+            "This issue key belongs to a scope outside this project's bindings. Use the full issue URL.",
+        });
+      }
+      return { projectId, tracker, host, scope: binding.scope, key: resolved.key };
+    },
+  );
 
   /** A host whose hostname does not name it, such as GitHub Enterprise Server, is vouched for by a project on it. */
   const parseOnProjectHost = (value: string) => {
@@ -1097,6 +1141,7 @@ const make = Effect.gen(function* () {
     setState: interactive(traced("setState", setState)),
     react: interactive(traced("react", react)),
     projectScope,
+    resolveKey,
     resolveUrl,
     trackerMediaUrl: Effect.fn("IssueService.trackerMediaUrl")(function* (url: URL) {
       for (const tracker of yield* registry.standalone) {

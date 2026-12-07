@@ -88,15 +88,20 @@ const make = Effect.gen(function* () {
     return thread.value;
   });
 
-  /** Where a key-only reference is read: the named project's tracker, or the caller's thread's. */
-  const requireProjectScope = Effect.fn("IssuesToolkit.requireProjectScope")(function* (
+  const requireProjectId = Effect.fn("IssuesToolkit.requireProjectId")(function* (
     requested: ProjectId | undefined,
-    select?: { readonly key?: string | undefined; readonly scope?: string | undefined },
   ) {
-    // A named project skips the caller's thread, so the capability is checked here too.
     yield* McpInvocationContext.requireMcpCapability("issues");
     const projectId = requested ?? (yield* callerThread())?.projectId;
     if (projectId === undefined) return yield* new IssueProjectRequiredError();
+    return projectId;
+  });
+
+  const requireProjectScope = Effect.fn("IssuesToolkit.requireProjectScope")(function* (
+    requested: ProjectId | undefined,
+    select?: { readonly scope?: string | undefined },
+  ) {
+    const projectId = yield* requireProjectId(requested);
     return yield* issues.projectScope(projectId, select).pipe(
       Effect.catchTags({
         IssueUnavailableError: () => Effect.fail(new IssueProjectNotFoundError({ projectId })),
@@ -119,13 +124,16 @@ const make = Effect.gen(function* () {
       return { ...resolved, url: input.url } satisfies ResolvedTarget;
     }
     if (input.key === undefined) return yield* new IssueTargetIncompleteError();
-    const scope = yield* requireProjectScope(input.projectId, { key: input.key });
-    return {
-      ...scope,
-      key: input.key,
-      url: null,
-      writable: true,
-    } satisfies ResolvedTarget;
+    const projectId = yield* requireProjectId(input.projectId);
+    const ref = yield* issues.resolveKey(projectId, input.key).pipe(
+      Effect.catchTags({
+        IssueUnavailableError: (error) =>
+          error.reason === "tracker-unsupported"
+            ? Effect.fail(new IssueProjectNotFoundError({ projectId }))
+            : Effect.fail(error),
+      }),
+    );
+    return { ...ref, url: null, writable: true } satisfies ResolvedTarget;
   });
 
   /** Without a URL when the issue was named by key and never read: an empty one is not reusable. */

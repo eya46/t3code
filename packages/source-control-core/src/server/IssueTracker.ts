@@ -142,6 +142,11 @@ export interface IssueTrackerApi {
       },
   ) => Effect.Effect<TrackerIssuePage, IssueTrackerError>;
 
+  /** Resolves a display key to the tracker's native issue and scope IDs. Null means it is not a display key. */
+  readonly resolveDisplayKey?: (
+    input: Pick<IssueTarget, "cwd" | "host" | "key">,
+  ) => Effect.Effect<Pick<IssueTarget, "scope" | "key"> | null, IssueTrackerError>;
+
   /** The issue with its first page of conversation, in one read where the tracker allows. */
   readonly getIssue: (input: IssueTarget) => Effect.Effect<TrackerIssueDetail, IssueTrackerError>;
 

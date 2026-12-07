@@ -1,5 +1,6 @@
 import {
   EnvironmentId,
+  IssueTrackerAccountId,
   IssueTrackerKind,
   ProjectId,
   ProviderInstanceId,
@@ -10,11 +11,15 @@ import {
   SourceControlProviderKind,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
+import * as PlaneDriver from "@t3tools/issue-tracker-plane/server/driver";
 import {
   IssueTrackerError,
   type StandaloneIssueTrackerApi,
 } from "@t3tools/source-control-core/server/IssueTracker";
+import * as IssueTrackerHost from "@t3tools/source-control-core/server/IssueTrackerHost";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
@@ -168,6 +173,14 @@ const makeHarness = Effect.fn("makeIssuesToolkitHarness")(function* (
             host: "github.com",
             scope: "t3tools/t3code",
           }),
+        resolveKey: (projectId, key) =>
+          Effect.succeed({
+            projectId,
+            tracker: GITHUB,
+            host: "github.com",
+            scope: "t3tools/t3code",
+            key,
+          }),
         resolveUrl: (url) =>
           Effect.succeed({
             projectId: PROJECT_ID,
@@ -212,6 +225,117 @@ const makeHarness = Effect.fn("makeIssuesToolkitHarness")(function* (
 });
 
 describe("issue toolkit handlers", () => {
+  it.effect("reads a Plane display key from an additional bound project on the first call", () =>
+    Effect.gen(function* () {
+      const origin = "https://plane.example.com";
+      const accountId = IssueTrackerAccountId.make("plane-account");
+      const primaryScope = "aaaaaaaa-0000-0000-0000-000000000001";
+      const scope = "aaaaaaaa-0000-0000-0000-000000000002";
+      const key = "bbbbbbbb-0000-0000-0000-000000000001";
+      const otherScope = "aaaaaaaa-0000-0000-0000-000000000003";
+      const base = "/api/v1/workspaces/acme";
+      const itemPath = `${base}/projects/${scope}/work-items/${key}/`;
+      const url = `${origin}/acme/projects/${scope}/issues/${key}`;
+      const lookupCalls: string[] = [];
+      const http = HttpClient.make((request) =>
+        Effect.sync(() => {
+          const path = new URL(request.url).pathname;
+          if (path.startsWith(`${base}/work-items/`)) lookupCalls.push(path);
+          const fixtures: Record<string, unknown> = {
+            [`${base}/work-items/OPS-17/`]: { id: key, project: scope, sequence_id: 17 },
+            [`${base}/work-items/QA-17/`]: { id: key, project: otherScope, sequence_id: 17 },
+            [`${base}/work-items/OPS-18/`]: { id: key, project: scope, sequence_id: 17 },
+            [`${base}/projects/${scope}/`]: { identifier: "OPS" },
+            [itemPath]: {
+              id: key,
+              sequence_id: 17,
+              name: "Export workbook",
+              created_at: detail.createdAt,
+              description_html: "<p>Repro steps</p>",
+            },
+            [`${itemPath}comments/`]: [
+              { id: "comment-1", created_at: detail.createdAt, comment_html: "<p>Confirmed</p>" },
+            ],
+            [`${itemPath}attachments/`]: [],
+          };
+          const payload = fixtures[path];
+          const response =
+            payload === undefined ? new Response(null, { status: 404 }) : Response.json(payload);
+          return HttpClientResponse.fromWeb(request, response);
+        }),
+      );
+      const plane = yield* PlaneDriver.make.pipe(
+        Effect.provideService(HttpClient.HttpClient, http),
+        Effect.provideService(
+          IssueTrackerHost.IssueTrackerHost,
+          IssueTrackerHost.IssueTrackerHost.of({
+            credentials: {
+              get: () =>
+                Effect.map(IssueTrackerHost.IssueTrackerAccount, (account) =>
+                  account === accountId
+                    ? Option.some({
+                        token: "test-token",
+                        fields: { site: origin, workspace: "acme" },
+                      })
+                    : Option.none(),
+                ),
+            },
+          }),
+        ),
+        Effect.provide(
+          ConfigProvider.layer(ConfigProvider.fromUnknown({ T3CODE_PLANE_ORIGIN: origin })),
+        ),
+      );
+      const tracker = plane.kind;
+      const issueLayer = IssueService.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            projectLayer,
+            Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({}),
+            Layer.mock(IssueTrackerBindings.IssueTrackerBindingsRepository)({
+              list: () =>
+                Effect.succeed(
+                  new Map([
+                    [
+                      PROJECT_ID,
+                      { tracker, accountId, scope: primaryScope, additionalScopes: [scope] },
+                    ],
+                  ]),
+                ),
+            }),
+            Layer.succeed(
+              IssueTrackerRegistry.IssueTrackerRegistry,
+              IssueTrackerRegistry.fromTrackers([plane]),
+            ),
+          ),
+        ),
+      );
+      const harness = yield* makeHarness([], issueLayer);
+      const result = yield* harness.call("read_issue", { key: "ops-17" });
+      expect(result).toMatchObject({
+        tracker,
+        scope,
+        key,
+        url,
+        displayKey: "OPS-17",
+        body: "Repro steps",
+        comments: [{ body: "Confirmed" }],
+      });
+      expect(lookupCalls).toEqual([`${base}/work-items/OPS-17/`]);
+      expect(yield* harness.call("read_issue", { key: "QA-17" }).pipe(Effect.flip)).toMatchObject({
+        reason: "not-found",
+      });
+      expect(yield* harness.call("read_issue", { key: "OPS-18" }).pipe(Effect.flip)).toMatchObject({
+        reason: "not-found",
+      });
+      expect(yield* harness.call("link_issue", { key: "?OPS-17" })).toMatchObject({
+        scope,
+        key,
+        url,
+      });
+      expect(yield* Ref.get(harness.links)).toMatchObject([{ ref: { scope, key } }]);
+    }),
+  );
   it.effect("returns a Linear issue by URL with one issue read left before the rate limit", () =>
     Effect.gen(function* () {
       const tracker = IssueTrackerKind.make("linear");
