@@ -214,6 +214,7 @@ const layerTest = Layer.mergeAll(
   NodeHttpPlatform.layer,
   gitHubMediaDriver(() => new Response(null, { status: 404 })),
   layerNoRepositoryIdentities,
+  Layer.mock(IssueService.IssueService)({ fetchTrackerMedia: () => Effect.succeed(null) }),
   layerConfig,
   WorkspacePaths.layer,
   ProjectFaviconResolver.layer.pipe(

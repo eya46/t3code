@@ -92,7 +92,9 @@ export function issueListPreferences(search: {
     .map(boundIssueFilterText)
     .filter((entry) => entry.length > 0);
   const assignee = search.assignee ? boundIssueFilterText(search.assignee) : "";
-  const workflowStateId = search.workflowStateId ? boundIssueFilterText(search.workflowStateId) : "";
+  const workflowStateId = search.workflowStateId
+    ? boundIssueFilterText(search.workflowStateId)
+    : "";
   return {
     who: search.who,
     status: search.status,

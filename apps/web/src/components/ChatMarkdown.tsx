@@ -609,6 +609,10 @@ const prefixFileLinkSourcesByBlocks = new WeakMap<
 >();
 const prefixTextFlagsByBlocks = new WeakMap<ReadonlyArray<string>, PrefixTextFlags>();
 
+function mayNeedIssueTrackerConnections(text: string) {
+  return mayContainStandaloneIssueLink(text) || mayContainIssueTrackerAsset(text);
+}
+
 function getPrefixTextFlags(finishedBlocks: ReadonlyArray<string>): PrefixTextFlags {
   if (finishedBlocks.length === 0) return EMPTY_PREFIX_TEXT_FLAGS;
   const cached = prefixTextFlagsByBlocks.get(finishedBlocks);
@@ -618,7 +622,7 @@ function getPrefixTextFlags(finishedBlocks: ReadonlyArray<string>): PrefixTextFl
   for (let index = 0; index < finishedBlocks.length; index += 1) {
     const block = finishedBlocks[index]!;
     if (!hasInsight && block.includes("★ Insight")) hasInsight = true;
-    if (!mayHaveIssueLink && mayContainStandaloneIssueLink(block)) mayHaveIssueLink = true;
+    if (!mayHaveIssueLink && mayNeedIssueTrackerConnections(block)) mayHaveIssueLink = true;
     if (hasInsight && mayHaveIssueLink) break;
   }
   const flags: PrefixTextFlags = { hasInsight, mayHaveIssueLink };
@@ -945,17 +949,16 @@ function useChatMarkdownState(
         ? splitMarkdownStreamBlocks(text)
         : null;
   // Only text naming a standalone tracker asks for its bindings, whose read probes the tracker.
-  const hasStandaloneIssueLink =
+  const needsIssueTrackerConnections =
     issuesEnabled &&
     environmentId !== null &&
     (resolvedStreamingBlocks !== null
       ? getPrefixTextFlags(resolvedStreamingBlocks.finished).mayHaveIssueLink ||
-        mayContainStandaloneIssueLink(resolvedStreamingBlocks.tail)
-      : mayContainStandaloneIssueLink(text));
+        mayNeedIssueTrackerConnections(resolvedStreamingBlocks.tail)
+      : mayNeedIssueTrackerConnections(text));
   const issueTrackers =
     useEnvironmentQuery(
-      environmentId !== null &&
-        (hasStandaloneIssueLink || (issuesEnabled && mayContainIssueTrackerAsset(text)))
+      needsIssueTrackerConnections && environmentId !== null
         ? issueTrackerEnvironment.connections({ environmentId, input: {} })
         : null,
     ).data ?? undefined;

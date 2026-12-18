@@ -220,7 +220,8 @@ export function detectComposerTrigger(
   const skillTrigger = detectComposerSkillTrigger(token, tokenStart, cursor);
   if (skillTrigger !== undefined) return skillTrigger;
   return (
-    detectComposerPathTrigger(token, tokenStart, cursor) ?? detectComposerWorkItemTrigger(text, cursor)
+    detectComposerPathTrigger(token, tokenStart, cursor) ??
+    detectComposerWorkItemTrigger(text, cursor)
   );
 }
 

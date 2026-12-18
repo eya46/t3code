@@ -553,7 +553,8 @@ export function positionedMarkdownLinks(markdown: string) {
       node.children.forEach(visit);
     }
   };
-  linkDestinationProcessor.parse(markdown).children.forEach(visit);
+  const processor = (linkDestinationProcessor ??= createLinkDestinationProcessor());
+  processor.parse(markdown).children.forEach(visit);
   return links;
 }
 
