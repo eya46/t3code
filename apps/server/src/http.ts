@@ -904,7 +904,13 @@ const assetRoute = (fetchMedia: IssueService.IssueService["Service"]["fetchTrack
             }),
           ),
           Effect.orElseSucceed(() =>
-            HttpServerResponse.text("Internal Server Error", { status: 500 }),
+            HttpServerResponse.empty({
+              status: 502,
+              headers: {
+                "cache-control": "private, no-store",
+                "x-content-type-options": "nosniff",
+              },
+            }),
           ),
         );
       }

@@ -143,7 +143,13 @@ const defaultIssueOverrides: Partial<IssueService.IssueService["Service"]> = {
       scope: "t3tools/t3code",
     }),
   resolveKey: (projectId, key) =>
-    Effect.succeed({ projectId, tracker: GITHUB, host: "github.com", scope: "t3tools/t3code", key }),
+    Effect.succeed({
+      projectId,
+      tracker: GITHUB,
+      host: "github.com",
+      scope: "t3tools/t3code",
+      key,
+    }),
   resolveUrl: (url) =>
     Effect.succeed({
       projectId: PROJECT_ID,

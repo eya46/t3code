@@ -964,7 +964,13 @@ const make = Effect.gen(function* () {
             );
       if (resolved === null) {
         const trimmed = key.trim();
-        return { projectId, tracker, host, scope, key: tracker === "plane" ? trimmed.toLowerCase() : trimmed.toUpperCase() };
+        return {
+          projectId,
+          tracker,
+          host,
+          scope,
+          key: tracker === "plane" ? trimmed.toLowerCase() : trimmed.toUpperCase(),
+        };
       }
       const binding = supported.find(
         (candidate) =>

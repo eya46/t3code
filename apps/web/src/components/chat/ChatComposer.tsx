@@ -271,7 +271,6 @@ import type {
 import { threadContextAttachment } from "~/lib/threadContextAttachment";
 import { planeIssueContextRecord } from "@t3tools/client-runtime/issue-composer";
 import { issueEnvironment } from "~/state/issues";
-import { useAtomCommand } from "~/state/use-atom-command";
 import { PlaneIcon } from "../issue/PlaneIcon";
 import {
   type ComposerCommandItem,
