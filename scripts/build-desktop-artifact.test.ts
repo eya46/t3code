@@ -666,19 +666,24 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const fixture = yield* makeWindowsPayloadFixture({ copyUnpackedNatives: true });
-        const cacheDir = path.join(fixture.packagedAppDir, "resources/server-compile-cache");
-        yield* fs.makeDirectory(cacheDir, { recursive: true });
-        yield* Effect.forEach(
-          Array.from({ length: 40 }, (_, i) => i),
-          (i) => fs.writeFileString(path.join(cacheDir, `cache-${i}`), "bytecode"),
-        );
-        const result = yield* validateWindowsPackagedPayload({
+        const input = {
           stageDistDir: fixture.stageDistDir,
           appExecutableName: fixture.appExecutableName,
-          targetArch: "x64",
+          targetArch: "x64" as const,
           appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
-          fileLimit: 24,
-        });
+        };
+        const { fileCount } = yield* validateWindowsPackagedPayload(input);
+        const cacheDir = path.join(fixture.packagedAppDir, "resources/server-compile-cache");
+        yield* fs.makeDirectory(cacheDir, { recursive: true });
+        yield* fs.writeFileString(path.join(cacheDir, "deadbeef"), "bytecode");
+        yield* fs.writeFileString(
+          path.join(cacheDir, "manifest.json"),
+          JSON.stringify({
+            format: 1,
+            entries: [{ module: "server.asar/apps/server/dist/bin.mjs", file: "deadbeef" }],
+          }),
+        );
+        const result = yield* validateWindowsPackagedPayload({ ...input, fileLimit: fileCount });
 
         const secondAsarPath = path.join(path.dirname(fixture.generatedAsarPath), "second.asar");
         yield* packWindowsServerAsar({
@@ -830,30 +835,33 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
-  it.effect(
-    "rejects an oversized prepared compile cache without raising the runtime file budget",
-    () =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const fixture = yield* makeWindowsPayloadFixture({ copyUnpackedNatives: true });
-          const cacheDir = path.join(fixture.packagedAppDir, "resources/server-compile-cache");
-          yield* fs.makeDirectory(cacheDir, { recursive: true });
-          yield* Effect.forEach(
-            Array.from({ length: 65 }, (_, i) => i),
-            (i) => fs.writeFileString(path.join(cacheDir, `cache-${i}`), "bytecode"),
-          );
-          const error = yield* validateWindowsPackagedPayload({
-            stageDistDir: fixture.stageDistDir,
-            appExecutableName: fixture.appExecutableName,
-            targetArch: "x64",
-            appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
-          }).pipe(Effect.flip);
-          assert.instanceOf(error, WindowsPackagedPayloadValidationError);
-          assert.equal(error.reason, "compile-cache-limit-exceeded");
-        }),
-      ),
+  it.effect("rejects untracked files in the prepared compile cache", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const fixture = yield* makeWindowsPayloadFixture({ copyUnpackedNatives: true });
+        const cacheDir = path.join(fixture.packagedAppDir, "resources/server-compile-cache");
+        yield* fs.makeDirectory(cacheDir, { recursive: true });
+        yield* fs.writeFileString(path.join(cacheDir, "deadbeef"), "bytecode");
+        yield* fs.writeFileString(path.join(cacheDir, "unexpected"), "not in manifest");
+        yield* fs.writeFileString(
+          path.join(cacheDir, "manifest.json"),
+          JSON.stringify({
+            format: 1,
+            entries: [{ module: "server.asar/apps/server/dist/bin.mjs", file: "deadbeef" }],
+          }),
+        );
+        const error = yield* validateWindowsPackagedPayload({
+          stageDistDir: fixture.stageDistDir,
+          appExecutableName: fixture.appExecutableName,
+          targetArch: "x64",
+          appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
+        }).pipe(Effect.flip);
+        assert.instanceOf(error, WindowsPackagedPayloadValidationError);
+        assert.equal(error.reason, "compile-cache-invalid");
+      }),
+    ),
   );
 
   it.effect("rejects a sidecar whose extracted server bundle cannot resolve", () =>
