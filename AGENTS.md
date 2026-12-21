@@ -53,7 +53,7 @@ Of note: Most T3 Code contributions will come from T3 Code itself, often control
 
 ## Fork: Plane integration (eya46/t3code)
 
-This checkout is a fork of `pingdotgg/t3code` that adds a self-hosted Plane issue tracker. Keep the fork's local changes on `feat/plane-issue-tracker`, rebased on upstream `main`; do not send them upstream unless asked.
+This checkout is a fork of `pingdotgg/t3code` that adds a self-hosted Plane issue tracker. Keep the fork's local changes on `feat/plane-issue-tracker`, rebased on upstream `main`; do not send them upstream unless asked. When syncing with upstream, also fast-forward the local and fork `main` to upstream `main` (the Plane branch is based on it).
 
 - **Local changes.** `packages/issue-tracker-plane` (read-only Plane driver, API client, markdown rendering), server wiring in `apps/server/src/issue` and Plane media proxying, `packages/contracts` issue/composer fields, web/mobile Plane UI, composer references (`?` search), i18n strings, and the Windows desktop build cache fixes in `scripts/build-desktop-artifact.ts`.
 - **Plane configuration.** `T3CODE_PLANE_ORIGIN` and `T3CODE_PLANE_IMAGE_BASE_URL` are server-side env vars; the API key and workspace slug live in Settings. Never hardcode private domains in source; examples use `plane.example.com`.
