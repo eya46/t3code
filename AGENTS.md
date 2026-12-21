@@ -51,6 +51,14 @@ Of note: Most T3 Code contributions will come from T3 Code itself, often control
 2. **Writing to the live install.** `~/.t3/userdata` is the developer's real T3 Code database, in use while you work. Reading or copying from it is fine. Never start a server against it, never open it read-write, never clean it up.
 3. **Baking in origins.** Never set `VITE_HTTP_URL` or `VITE_WS_URL` for dev. Dev is single-origin and Vite proxies `/api`, `/ws`, `/oauth`, and `/.well-known`. Setting them bakes localhost into the bundle and silently breaks every remote browser.
 
+## Fork: Plane integration (eya46/t3code)
+
+This checkout is a fork of `pingdotgg/t3code` that adds a self-hosted Plane issue tracker. Keep the fork's local changes on `feat/plane-issue-tracker`, rebased on upstream `main`; do not send them upstream unless asked.
+
+- **Local changes.** `packages/issue-tracker-plane` (read-only Plane driver, API client, markdown rendering), server wiring in `apps/server/src/issue` and Plane media proxying, `packages/contracts` issue/composer fields, web/mobile Plane UI, composer references (`?` search), i18n strings, and the Windows desktop build cache fixes in `scripts/build-desktop-artifact.ts`.
+- **Plane configuration.** `T3CODE_PLANE_ORIGIN` and `T3CODE_PLANE_IMAGE_BASE_URL` are server-side env vars; the API key and workspace slug live in Settings. Never hardcode private domains in source; examples use `plane.example.com`.
+- **Fork releases.** Pushing `feat/plane-issue-tracker` runs `.github/workflows/plane-windows-x64.yml`, which builds the unsigned Windows x64 installer and publishes the `.exe`, `.blockmap`, and `latest.yml` to this fork's GitHub Release. The release version is `<upstream desktop version>-plane.<n>`, where `<n>` is `.github/plane-version.json`; bump it when Plane changes ship. The desktop updater reads the fork's releases via `T3CODE_DESKTOP_UPDATE_REPOSITORY` (set to `eya46/t3code` in the workflow).
+
 ## Hit every surface
 
 The most common defect in this repo is a change that works on the path you tested and is missing everywhere else. Before calling any feature or fix done, walk this list and fill in the PR's **Surfaces** section (the `Surface Parity` review check reads it):

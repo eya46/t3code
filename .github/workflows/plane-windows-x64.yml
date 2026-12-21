@@ -1,15 +1,20 @@
-name: Plane Windows x64 build
+name: Plane Windows x64 release
 
 on:
   push:
     branches: [feat/plane-issue-tracker]
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: plane-windows-x64-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build:
-    name: Unsigned Windows x64 installer
+  release:
+    name: Windows x64 release
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -32,20 +37,42 @@ jobs:
       - name: Install workspace dependencies
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-        run: npx --yes pnpm@12.14.0 install --frozen-lockfile --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/web... --filter=@t3tools/scripts...
+        run: npx --yes pnpm@12.26.0 install --frozen-lockfile --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/web... --filter=@t3tools/scripts...
       - name: Build the Windows native resource monitor
         run: |
           rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo +stable-x86_64-pc-windows-msvc build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-pc-windows-msvc
+      - name: Resolve fork release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="$(node -p "require('./apps/desktop/package.json').version")"
+          plane="$(node -p "require('./.github/plane-version.json').version")"
+          echo "value=${upstream}-plane.${plane}" >> "$GITHUB_OUTPUT"
       - name: Package the Windows x64 installer
         env:
           T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true"
-        run: npx --yes pnpm@12.14.0 run dist:desktop:win:x64
-      - name: Upload installer
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: t3code-plane-windows-x64
-          path: release/*.exe
-          if-no-files-found: error
-          compression-level: 0
+          T3CODE_DESKTOP_VERSION: ${{ steps.version.outputs.value }}
+          T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+        run: npx --yes pnpm@12.26.0 run dist:desktop:win:x64
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(release/*.exe release/*.blockmap release/latest.yml)
+          if [[ ${#assets[@]} -lt 3 ]] || [[ ! -f release/latest.yml ]]; then
+            echo "Missing release assets; got: ${assets[*]:-none}" >&2
+            exit 1
+          fi
+          tag="v${VERSION}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${assets[@]}" --clobber
+          else
+            gh release create "$tag" "${assets[@]}" --target "$GITHUB_SHA" --title "T3 Code ${VERSION}" --notes "Plane fork build ${VERSION} based on upstream ${VERSION%-plane.*}."
+          fi
